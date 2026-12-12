@@ -7,8 +7,8 @@ name = "jarvis-ext"
 version = "0.1.0"
 description = "Extensiones de JARVIS sobre OpenJarvis (identidad, pausa por FrankyCoach, herramientas propias)"
 requires-python = ">=3.11,<3.14"
-# Todo lo que usa ya lo instala OpenJarvis (httpx, psutil, click, tomllib de la stdlib).
-dependencies = ["openjarvis"]
+# Lo demás ya lo instala OpenJarvis (httpx, psutil, click; con su extra `speech`, faster-whisper y sounddevice).
+dependencies = ["openjarvis", "piper-tts==1.9.1"]
 
 [project.scripts]
 jarvisx = "jarvis_ext.cli:main"

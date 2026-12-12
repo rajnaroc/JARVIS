@@ -29,3 +29,12 @@ rutas_escritura = ['C:\Users\Usuario\Desktop\Proyectos', 'C:\Users\Usuario\Docum
 apps_libres = ["Calculadora", "Bloc de notas", "Spotify"]
 # Segundos que espera tu sí en la web; después se da por rechazado.
 espera_s = 180
+
+[voz]
+# Conversación por micrófono: `jarvisx voz`. Dispositivos: `jarvisx voz --dispositivos` (basta parte del nombre).
+microfono = ""
+altavoz = ""
+# Tras responder, segundos en los que puedes seguir sin decir «Jarvis».
+conversacion_s = 12
+# Hablar encima lo calla. Con altavoces en vez de cascos, ponlo a false: se oiría a sí mismo.
+interrumpir = true

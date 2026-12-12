@@ -53,8 +53,11 @@ choice_recorded = true
 backend = "faster-whisper"
 model = "small"
 language = "es"
-device = "cuda"
-voice_id = "ef_dora"
+# En la CPU: la gráfica la ocupa casi entera el modelo.
+device = "cpu"
+compute_type = "int8"
+tts_backend = "piper"
+voice_id = "es_ES-davefx-medium"
 
 [security]
 # Perfil recomendado por jarvis doctor: limite de peticiones, sin atajos locales, solo 127.0.0.1.

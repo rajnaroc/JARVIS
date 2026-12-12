@@ -1,0 +1,101 @@
+"""Voz de JARVIS en el servidor: Piper como motor de OpenJarvis y Whisper en español.
+
+Piper va en la CPU y en local. Se registra como un motor más de OpenJarvis (TTSRegistry), así que
+lo usan sus rutas de siempre: /v1/speech/synthesize y /v1/speech/tts/health.
+"""
+
+from __future__ import annotations
+
+import functools
+import io
+import re
+import threading
+import wave
+from pathlib import Path
+from typing import Any
+
+from openjarvis.speech.tts import TTSBackend, TTSResult
+
+VOZ_POR_DEFECTO = "es_ES-davefx-medium"
+
+
+def carpeta_voces() -> Path:
+    from openjarvis.core.paths import get_config_dir
+
+    return get_config_dir() / "voz"
+
+
+def texto_hablado(texto: str) -> str:
+    """Quita lo que no se puede leer en voz alta: código, enlaces, marcas de formato y emojis."""
+    texto = re.sub(r"```.*?(```|$)", " (te dejo el código por escrito) ", texto, flags=re.S)
+    texto = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", texto)
+    texto = re.sub(r"https?://\S+", "el enlace", texto)
+    texto = re.sub(r"^\s*(#{1,6}|[-*+]|>)\s+", "", texto, flags=re.M)
+    texto = re.sub(r"[*`~|]|__", "", texto)
+    texto = re.sub("[\U0001F000-\U0001FAFF☀-➿️]", "", texto)
+    return re.sub(r"\s+", " ", texto).strip()
+
+
+class PiperTTS(TTSBackend):
+    """Síntesis con Piper (ONNX, CPU). La voz se carga la primera vez que se usa."""
+
+    backend_id = "piper"
+
+    def __init__(self) -> None:
+        self._voces: dict[str, Any] = {}
+        self._lock = threading.Lock()
+
+    def available_voices(self) -> list[str]:
+        return sorted(p.stem for p in carpeta_voces().glob("*.onnx") if p.with_name(p.name + ".json").exists())
+
+    def health(self) -> bool:
+        return bool(self.available_voices())
+
+    def _voz(self, voz: str) -> Any:
+        if voz not in self._voces:
+            # El nombre llega por la API: solo vale si es una de las instaladas (nada de rutas).
+            if voz not in self.available_voices():
+                raise ValueError(f"voz no instalada: {voz}")
+            from piper_tts import PiperVoice
+
+            self._voces[voz] = PiperVoice.load(str(carpeta_voces() / f"{voz}.onnx"))
+        return self._voces[voz]
+
+    def synthesize(self, text: str, *, voice_id: str = "", speed: float = 1.0,
+                   output_format: str = "wav") -> TTSResult:
+        from piper_tts import SynthesisConfig
+
+        nombre = voice_id or VOZ_POR_DEFECTO
+        salida = io.BytesIO()
+        with self._lock:
+            voz = self._voz(nombre)
+            base = voz.config.length_scale or 1.0
+            ajustes = SynthesisConfig(length_scale=base / min(max(speed, 0.5), 2.0))
+            with wave.open(salida, "wb") as w:
+                voz.synthesize_wav(texto_hablado(text) or ".", w, syn_config=ajustes)
+                muestras, hz = w.getnframes(), w.getframerate()
+        return TTSResult(audio=salida.getvalue(), format="wav", duration_seconds=muestras / hz,
+                         voice_id=nombre, sample_rate=hz)
+
+
+def instalar() -> None:
+    """Registra Piper y hace que Whisper use el idioma de la config (el servidor no se lo pasaba)."""
+    import openjarvis.speech  # noqa: F401 - registra los motores de OpenJarvis
+    from openjarvis.core.config import load_config
+    from openjarvis.core.registry import TTSRegistry
+    from openjarvis.speech.faster_whisper import FasterWhisperBackend
+
+    if not TTSRegistry.contains("piper"):
+        TTSRegistry.register("piper")(PiperTTS)
+
+    original = FasterWhisperBackend.transcribe
+    if getattr(original, "_jarvis", False):
+        return
+    idioma = load_config().speech.language
+
+    @functools.wraps(original)
+    def transcribe(self: Any, audio: bytes, *, language: str | None = None, **resto: Any) -> Any:
+        return original(self, audio, language=language or idioma or None, **resto)
+
+    transcribe._jarvis = True  # type: ignore[attr-defined]
+    FasterWhisperBackend.transcribe = transcribe

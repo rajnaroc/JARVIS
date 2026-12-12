@@ -1,0 +1,93 @@
+# JARVIS · Fase 6: voz
+
+12-dic-2026. Todo en local y en la CPU: la gráfica la ocupa el modelo. El audio no se guarda.
+
+## 1. Uso
+
+Con el servidor en marcha (`jarvisx serve`), en otra ventana:
+
+```powershell
+& "C:\Users\Usuario\Desktop\Proyectos\JARVIS\OpenJarvis\.venv\Scripts\jarvisx.exe" voz
+```
+
+- **Llamarlo:** «Jarvis, ¿qué hora es?», «Oye Jarvis, abre la calculadora». Su nombre tiene que ir entre las
+  4 primeras palabras. «Jarvis» a secas: contesta «Dime» y espera.
+- **Seguir hablando:** durante 12 s tras cada respuesta no hace falta repetir el nombre.
+- **Interrumpir:** habla encima y se calla.
+- **Terminar:** «eso es todo», «hasta luego», «para»… o Ctrl+C para cerrar el micrófono.
+- **Permisos:** los avisa en voz alta, pero se aprueban en la web. Por voz no se puede aprobar nada.
+
+Mientras entrena FrankyCoach, la voz se pausa igual que el resto y no transcribe nada.
+
+En la web: micrófono para dictar y botón para escuchar cada respuesta. Se activan en Ajustes, Voz («Leer siempre»
+las lee solas). En un navegador que ya se había usado antes hay que activarlos a mano la primera vez.
+
+## 2. Ajustes (`config\jarvis.toml`, sección `[voz]`)
+
+| Clave | Qué es |
+|---|---|
+| `microfono`, `altavoz` | Parte del nombre. Vacío: el de Windows. Lista: `jarvisx voz --dispositivos` |
+| `conversacion_s` | Segundos para seguir sin decir su nombre (12) |
+| `interrumpir` | `true` con cascos. Con altavoces, `false`: si no, se oye a sí mismo y se corta |
+
+## 3. Piezas
+
+| Pieza | Qué se usa | Por qué |
+|---|---|---|
+| Escuchar | faster-whisper `small`, int8 | Ya venía con OpenJarvis. ~2 s por frase |
+| Hablar | Piper, voz `es_ES-davefx-medium` (CC0) | ~0,2 s por frase, 63 MB. Kokoro, el de OpenJarvis, pedía 51 paquetes y cambiar 3 instalados |
+| Saber cuándo hablas | Silero VAD | Viene con faster-whisper |
+| Activación | La propia transcripción | Ver abajo |
+
+**Activación por nombre.** openWakeWord, con su modelo «hey jarvis», reconocía voces sintéticas en inglés (0,999),
+0,9 con la voz Helena de Windows, pero casi 0 con la de Piper, y ninguna sin el «hey». Whisper, con la pista «Jarvis»,
+acierta en español, no obliga a decir «hey» y deja la orden transcrita en la misma pasada. openWakeWord se
+desinstaló. El coste: se transcribe toda frase que oiga el micrófono; si no iba con JARVIS, se descarta sin
+mostrarla ni mandarla al modelo.
+
+Código: `jarvis_ext/piper.py` (motor registrado en OpenJarvis, idioma por defecto de Whisper) y `jarvis_ext/voz.py`
+(cliente). Usan las rutas oficiales `/v1/speech/*`. El servidor con las voces cargadas ocupa ~0,7 GB de RAM.
+
+## 4. Instalar en una copia nueva
+
+```powershell
+uv pip install -p OpenJarvis\.venv\Scripts\python.exe piper-tts==1.9.1
+```
+
+En `~/.openjarvis/voz` van `es_ES-davefx-medium.onnx` y `es_ES-davefx-medium.onnx.json`, de
+`huggingface.co/rhasspy/piper-voices` (carpeta `es/es_ES/davefx/medium`). SHA-256 del `.onnx`:
+`d2c9224e122321aac3c33343957fff4d0f465226cb74c66b0f520ca3f8c0dd07`. Whisper se descarga solo la primera vez (484 MB).
+
+## 5. Pruebas
+
+| Prueba | Resultado |
+|---|---|
+| `pytest` en `jarvis_ext` | 118 pasan |
+| `vitest` en la web | 165 pasan |
+| `scripts/prueba_voz.py`: servidor y modelo reales, Piper hace de usuario | 5 pasadas: 5, 3, 5, 5 y 5 de 5 |
+| Transcribir una grabación en el formato del navegador (webm/opus) | Bien |
+| Botón de leer en voz alta en la web | Suena entera |
+
+En la pasada de 3 de 5, Whisper oyó «noce por doce» en vez de «doce por doce»; el otro fallo fue del guion, ya corregido.
+
+Tiempos: empieza a contestar 6–9 s después de que acabes (25 s si hay que cargar el modelo) y se calla en 0,8 s.
+
+De paso se arregló un fallo de la web con dos pestañas: si en una se borraba la conversación abierta en la otra,
+lo que se escribía en esta se perdía.
+
+## 6. Límites conocidos
+
+- **Sin probar con una persona**: todas las pruebas son con voz sintética. Falta micrófono real, acento y ruido.
+- Whisper `small` a veces entiende mal una palabra. `medium` acertaría más, pero ocupa el triple y tardaría más.
+- Con la tele o gente hablando cerca gasta CPU transcribiendo, y durante los 12 s de conversación puede darse por
+  aludido.
+- Piper tiene licencia GPL-3.0: para uso propio no afecta; habría que tenerlo en cuenta si se distribuye JARVIS.
+
+## 7. Roadmap
+
+| Fase | Estado |
+|---|---|
+| 1 Auditoría, 2 Instalación, 3 Core, 4 Herramientas, 5 Interfaz | Hechas |
+| 6 Voz | Hecha, a falta de probarla con micrófono |
+| 7 Automatización | **Siguiente**: tareas programadas, agentes persistentes, reintentos limitados y cancelación |
+| 8 Remoto, 9 Seguridad, 10 Versión definitiva | Pendientes |

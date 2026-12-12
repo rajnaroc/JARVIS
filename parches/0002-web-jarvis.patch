@@ -1763,6 +1763,37 @@ index a4a5b67..3502e90 100644
                    className="relative flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors w-full text-left cursor-pointer"
                    style={{
                      background: isActive ? 'var(--color-accent-subtle)' : 'transparent',
+diff --git a/frontend/src/hooks/useSpeech.ts b/frontend/src/hooks/useSpeech.ts
+index 6e16e25..b3217be 100644
+--- a/frontend/src/hooks/useSpeech.ts
++++ b/frontend/src/hooks/useSpeech.ts
+@@ -22,7 +22,7 @@ export function useSpeech() {
+     setError(null);
+ 
+     if (!navigator.mediaDevices?.getUserMedia) {
+-      setError('Microphone not supported in this browser');
++      setError('Este navegador no permite usar el micrófono');
+       return;
+     }
+ 
+@@ -41,7 +41,7 @@ export function useSpeech() {
+       mediaRecorderRef.current = recorder;
+       setState('recording');
+     } catch (err) {
+-      setError('Microphone access denied');
++      setError('No hay permiso para usar el micrófono');
+       setState('idle');
+     }
+   }, []);
+@@ -70,7 +70,7 @@ export function useSpeech() {
+           resolve(result.text);
+         } catch (err) {
+           setState('idle');
+-          const msg = err instanceof Error ? err.message : 'Transcription failed';
++          const msg = err instanceof Error ? err.message : 'No se ha podido transcribir';
+           setError(msg);
+           reject(err);
+         }
 diff --git a/frontend/src/lib/jarvis.ts b/frontend/src/lib/jarvis.ts
 new file mode 100644
 index 0000000..5a297cc
@@ -1846,11 +1877,84 @@ index 0000000..5a297cc
 +  const d = Math.floor(h / 24);
 +  return d > 0 ? `${d} d ${h % 24} h` : `${h} h ${Math.floor((segundos % 3600) / 60)} min`;
 +}
+diff --git a/frontend/src/lib/store.tabs.test.ts b/frontend/src/lib/store.tabs.test.ts
+new file mode 100644
+index 0000000..1edc8e4
+--- /dev/null
++++ b/frontend/src/lib/store.tabs.test.ts
+@@ -0,0 +1,58 @@
++import { beforeEach, describe, expect, it, vi } from 'vitest';
++
++const KEY = 'openjarvis-conversations';
++const conv = (id: string) => ({
++  id, title: id, createdAt: 1, updatedAt: 1, model: 'm',
++  messages: [{ id: `${id}-1`, role: 'user', content: 'hola', timestamp: 1 }],
++});
++
++describe('conversaciones con dos pestañas', () => {
++  const data = new Map<string, string>();
++
++  beforeEach(() => {
++    data.clear();
++    vi.resetModules();
++    vi.stubGlobal('localStorage', {
++      getItem: (k: string) => data.get(k) ?? null,
++      setItem: (k: string, v: string) => void data.set(k, v),
++      removeItem: (k: string) => void data.delete(k),
++    });
++  });
++
++  const guardar = (ids: string[], activeId: string | null) =>
++    data.set(KEY, JSON.stringify({
++      version: 1, activeId, conversations: Object.fromEntries(ids.map((i) => [i, conv(i)])),
++    }));
++
++  it('no arranca con una conversación activa que ya no existe', async () => {
++    guardar([], 'borrada');
++    const { useAppStore } = await import('./store');
++    expect(useAppStore.getState().activeId).toBeNull();
++  });
++
++  it('suelta la conversación abierta si otra pestaña la borra', async () => {
++    guardar(['a', 'b'], 'a');
++    const { useAppStore, syncConversationsFromStorage } = await import('./store');
++    guardar(['b'], 'b');
++    syncConversationsFromStorage();
++    const s = useAppStore.getState();
++    expect([s.activeId, s.messages, s.conversations.map((c) => c.id)]).toEqual([null, [], ['b']]);
++  });
++
++  it('no cambia la conversación abierta cuando otra pestaña abre otra', async () => {
++    guardar(['a', 'b'], 'a');
++    const { useAppStore, syncConversationsFromStorage } = await import('./store');
++    guardar(['a', 'b'], 'b');
++    syncConversationsFromStorage();
++    expect(useAppStore.getState().activeId).toBe('a');
++  });
++
++  it('elegir una que ya no existe no la deja activa', async () => {
++    guardar(['a'], 'a');
++    const { useAppStore } = await import('./store');
++    guardar([], null);
++    useAppStore.getState().selectConversation('a');
++    expect(useAppStore.getState().activeId).toBeNull();
++    expect(JSON.parse(data.get(KEY)!).activeId).toBeNull();
++  });
++});
 diff --git a/frontend/src/lib/store.ts b/frontend/src/lib/store.ts
-index 2feb4ba..feb7702 100644
+index 2feb4ba..e5934f0 100644
 --- a/frontend/src/lib/store.ts
 +++ b/frontend/src/lib/store.ts
-@@ -114,7 +114,7 @@ interface Settings {
+@@ -79,6 +79,8 @@ function loadConversations(): ConversationStore {
+           // otherwise readable conversation history disappear from the UI.
+         }
+       }
++      // Otra pestaña pudo borrar la conversación activa: escribir en ella perdería los mensajes.
++      if (parsed.activeId && !parsed.conversations?.[parsed.activeId]) parsed.activeId = null;
+       return parsed;
+     }
+     return { version: 1, conversations: {}, activeId: null };
+@@ -114,7 +116,7 @@ interface Settings {
  
  function loadSettings(): Settings {
    const defaults: Settings = {
@@ -1859,7 +1963,18 @@ index 2feb4ba..feb7702 100644
      apiUrl: '',
      apiKey: '',
      fontSize: 'default',
-@@ -292,7 +292,7 @@ export const useAppStore = create<AppState>((set, get) => {
+@@ -122,8 +124,8 @@ function loadSettings(): Settings {
+     defaultAgent: '',
+     temperature: 0.7,
+     maxTokens: 4096,
+-    speechEnabled: false,
+-    voiceOutputEnabled: false,
++    speechEnabled: true,
++    voiceOutputEnabled: true,
+     voiceAutoplay: false,
+     timeZone: '',
+   };
+@@ -292,7 +294,7 @@ export const useAppStore = create<AppState>((set, get) => {
      settings: loadSettings(),
  
      commandPaletteOpen: false,
@@ -1868,6 +1983,44 @@ index 2feb4ba..feb7702 100644
      systemPanelOpen: true,
  
      optInEnabled: localStorage.getItem(OPTIN_KEY) === 'true',
+@@ -375,11 +377,11 @@ export const useAppStore = create<AppState>((set, get) => {
+ 
+     selectConversation: (id: string) => {
+       const store = loadConversations();
+-      store.activeId = id;
+-      saveConversations(store);
+       const conv = store.conversations[id];
++      store.activeId = conv ? id : null;
++      saveConversations(store);
+       set({
+-        activeId: id,
++        activeId: store.activeId,
+         messages: conv ? conv.messages : [],
+       });
+     },
+@@ -604,4 +606,22 @@ export const useAppStore = create<AppState>((set, get) => {
+   };
+ });
+ 
++/** Pone al día esta pestaña cuando otra cambia las conversaciones, sin mover la que tienes abierta. */
++export function syncConversationsFromStorage(): void {
++  const { conversations } = loadConversations();
++  const { activeId } = useAppStore.getState();
++  const active = activeId ? conversations[activeId] : undefined;
++  useAppStore.setState({
++    conversations: Object.values(conversations).sort((a, b) => b.updatedAt - a.updatedAt),
++    activeId: active ? active.id : null,
++    messages: active ? active.messages : [],
++  });
++}
++
++if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
++  window.addEventListener('storage', (e) => {
++    if (e.key === CONVERSATIONS_KEY || e.key === null) syncConversationsFromStorage();
++  });
++}
++
+ export { generateId };
 diff --git a/frontend/src/pages/ActividadPage.tsx b/frontend/src/pages/ActividadPage.tsx
 new file mode 100644
 index 0000000..957f3e7

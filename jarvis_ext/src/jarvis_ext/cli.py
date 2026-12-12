@@ -6,6 +6,7 @@
     jarvisx aprobar ID    aprueba una acción (solo esa vez)
     jarvisx denegar ID    la rechaza
     jarvisx auditoria [N] últimas N decisiones sobre herramientas (20)
+    jarvisx voz           hablar con JARVIS por el micrófono (con `jarvisx serve` en marcha)
     jarvisx <otra cosa>   igual que `jarvis <otra cosa>` (chat, ask, serve, doctor...),
                           con la pausa de FrankyCoach, las herramientas de JARVIS y sus permisos
 """
@@ -58,10 +59,11 @@ def preparar(cfg: jconfig.JarvisConfig | None = None, *, servidor: bool = False)
 
     herramientas.registrar()
     if servidor:
-        from jarvis_ext import web  # aquí: FastAPI tarda y la consola no lo necesita
+        from jarvis_ext import piper, web  # aquí: FastAPI tarda y la consola no lo necesita
 
         permisos.caducar_pendientes()
         web.instalar(guardia)
+        piper.instalar()
     # En un servidor, o sin nadie delante de la consola, se pregunta por la cola de aprobaciones.
     confirmador: permisos.Confirmador = (
         permisos.ConfirmadorCola(cfg.permisos.espera_s) if servidor or not sys.stdin.isatty()
@@ -158,6 +160,12 @@ def main(argv: list[str] | None = None) -> None:
         return
     if argv[:1] == ["auditoria"]:
         print(ver_auditoria(int(argv[1]) if len(argv) > 1 and argv[1].isdigit() else 20))
+        return
+
+    if argv[:1] == ["voz"]:
+        from jarvis_ext import voz
+
+        voz.main(jconfig.cargar().voz, argv[1:])
         return
 
     preparar(servidor=any(a in SERVIDORES for a in argv))

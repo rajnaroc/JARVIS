@@ -88,10 +88,26 @@ Después de cambiar la web hay que rehacer el parche 0002 con `git diff` dentro 
 - En el navegador integrado de Claude no se registra el modo sin conexión (`sw.js`); en Edge no da error.
 - Sin clave en la API, cualquier programa de este PC puede aprobar acciones. Fases 8 y 9.
 
-## 6. Roadmap
+## 6. Gráfica y memoria (medido el 12-dic-2026)
 
-| Fase | Estado |
-|---|---|
-| 1 Auditoría, 2 Instalación, 3 Core, 4 Herramientas, 5 Interfaz | Hechas |
-| 6 Voz | **Siguiente**. La VRAM va casi llena con el modelo (7,5 de 8 GB): la voz tendrá que ir en la CPU |
-| 7 Automatización, 8 Remoto, 9 Seguridad, 10 Versión definitiva | Pendientes |
+`qwen3.5:9b`, con un mensaje de 3656 tokens:
+
+| Ajustes de Ollama | Contexto | Parte en la gráfica | Escribe |
+|---|---|---|---|
+| De fábrica | 16384 | 84 % | 24–25 tok/s |
+| Solo flash attention | 16384 | 84 % | 24–25 tok/s |
+| **Flash attention + caché q8_0 (elegido)** | 16384 | 88 % | **32–36 tok/s** |
+| Flash attention + caché q8_0 | 10240 | 100 % | 43 tok/s |
+
+Se mantiene el contexto de 16384 para no recortar conversaciones ni documentos largos (se cambia con
+`JARVIS_NUM_CTX`). Con los ajustes elegidos, `scripts/prueba_permisos.py` dio 10 de 10 dos veces seguidas.
+
+Son variables del usuario de Windows y Ollama las lee al arrancar:
+
+```powershell
+[Environment]::SetEnvironmentVariable('OLLAMA_FLASH_ATTENTION','1','User'); [Environment]::SetEnvironmentVariable('OLLAMA_KV_CACHE_TYPE','q8_0','User')
+```
+
+## 7. Roadmap
+
+Al día en `docs/fase6-voz.md`, §7.

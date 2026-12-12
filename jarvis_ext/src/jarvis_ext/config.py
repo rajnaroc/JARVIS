@@ -52,9 +52,27 @@ class PermisosConfig:
 
 
 @dataclass(slots=True)
+class VozConfig:
+    """Conversación por micrófono (`jarvisx voz`)."""
+
+    # parte del nombre del dispositivo ("" = el predeterminado de Windows)
+    microfono: str = ""
+    altavoz: str = ""
+    # tras responder, segundos en los que puedes seguir hablando sin decir «Jarvis»
+    conversacion_s: float = 12.0
+    # silencio que da la frase por terminada
+    silencio_s: float = 0.8
+    # callarlo hablando encima; con altavoces (sin cascos) se oiría a sí mismo: ponerlo a false
+    interrumpir: bool = True
+    interrumpir_ms: float = 400.0
+    servidor: str = "http://127.0.0.1:8000"
+
+
+@dataclass(slots=True)
 class JarvisConfig:
     pausa: PausaConfig = field(default_factory=PausaConfig)
     permisos: PermisosConfig = field(default_factory=PermisosConfig)
+    voz: VozConfig = field(default_factory=VozConfig)
 
     @property
     def fichero_pausa_manual(self) -> Path:
@@ -71,7 +89,7 @@ def cargar(ruta: Path | None = None) -> JarvisConfig:
     with open(ruta, "rb") as fh:
         datos = tomllib.load(fh)
     for seccion, claves in datos.items():
-        destino = getattr(cfg, seccion, None) if seccion in ("pausa", "permisos") else None
+        destino = getattr(cfg, seccion, None) if seccion in ("pausa", "permisos", "voz") else None
         if destino is None or not isinstance(claves, dict):
             raise ValueError(f"{ruta}: sección desconocida: [{seccion}]")
         for clave, valor in claves.items():

@@ -100,4 +100,4 @@ El 9 de 10 fue de la prueba: usaba el mismo agente tras un «no» y este prefiri
 
 ## 8. Roadmap
 
-Al día en `docs/fase5-interfaz.md`, §6.
+Al día en `docs/fase6-voz.md`, §7.
