@@ -8,3 +8,24 @@ tarea = "FrankyCoach diario"
 intervalo_s = 60
 cache_s = 15
 ollama_host = "http://127.0.0.1:11434"
+
+[permisos]
+# Herramientas activas. Qué se permite y qué pide confirmación: tablas de jarvis_ext/permisos.py.
+herramientas = [
+  "calculator", "think",
+  "estado_sistema", "listar_procesos", "listar_servicios", "comprobar_conexion",
+  "listar_carpeta", "buscar_archivos", "file_read", "pdf_extract", "file_write", "apply_patch", "mover_archivo",
+  "listar_aplicaciones", "abrir_aplicacion", "cerrar_aplicacion",
+  "powershell",
+  "git_status", "git_diff", "git_log", "git_commit",
+  "web_search", "http_request",
+]
+# Qué puede tocar JARVIS (lo aplica jarvis_ext/permisos.py; reiniciar jarvisx tras cambiarlo).
+# Leer sin preguntar. Los archivos con aspecto de secretos (.env, *.key, credenciales...) nunca se leen.
+rutas_lectura = ['C:\Users\Usuario\Desktop', 'C:\Users\Usuario\Documents', 'C:\Users\Usuario\Downloads']
+# Crear, modificar y mover: siempre con tu confirmación, y solo aquí dentro.
+rutas_escritura = ['C:\Users\Usuario\Desktop\Proyectos', 'C:\Users\Usuario\Documents']
+# Aplicaciones que se abren sin preguntar (nombre exacto de listar_aplicaciones).
+apps_libres = ["Calculadora", "Bloc de notas", "Spotify"]
+# Segundos que espera tu sí en la web; después se da por rechazado.
+espera_s = 180

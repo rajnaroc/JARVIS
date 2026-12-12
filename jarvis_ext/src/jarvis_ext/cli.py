@@ -2,8 +2,12 @@
 
     jarvisx instalar      copia la identidad (SOUL.md) y la config a ~/.openjarvis
     jarvisx pausa         dice si JARVIS está en pausa y por qué
+    jarvisx pendientes    acciones que esperan tu sí
+    jarvisx aprobar ID    aprueba una acción (solo esa vez)
+    jarvisx denegar ID    la rechaza
+    jarvisx auditoria [N] últimas N decisiones sobre herramientas (20)
     jarvisx <otra cosa>   igual que `jarvis <otra cosa>` (chat, ask, serve, doctor...),
-                          pero con el motor Ollama protegido por la pausa de FrankyCoach
+                          con la pausa de FrankyCoach, las herramientas de JARVIS y sus permisos
 """
 
 from __future__ import annotations
@@ -14,9 +18,12 @@ import sys
 from pathlib import Path
 
 from jarvis_ext import config as jconfig
-from jarvis_ext import pausa
+from jarvis_ext import herramientas, pausa, permisos
 
 PERSONA = Path(__file__).parent / "persona"
+
+# Subcomandos que atienden a otros: ahí nunca se pregunta por la consola.
+SERVIDORES = frozenset({"serve", "gui", "gateway", "daemon", "start", "host", "channel", "channels", "scheduler", "operators"})
 
 
 def instalar_ficheros(destino: Path | None = None) -> list[Path]:
@@ -42,12 +49,82 @@ def instalar_ficheros(destino: Path | None = None) -> list[Path]:
     return escritos
 
 
-def preparar(cfg: jconfig.JarvisConfig | None = None) -> pausa.Guardia:
-    """Instala la guardia en el motor Ollama y arranca el vigilante."""
-    guardia = pausa.Guardia(cfg or jconfig.cargar())
+def preparar(cfg: jconfig.JarvisConfig | None = None, *, servidor: bool = False) -> pausa.Guardia:
+    """Instala la pausa, las herramientas y los permisos. Si algo falla, JARVIS no arranca."""
+    cfg = cfg or jconfig.cargar()
+    guardia = pausa.Guardia(cfg)
     pausa.instalar(guardia)
     pausa.Vigilante(guardia).start()
+
+    herramientas.registrar()
+    if servidor:
+        permisos.caducar_pendientes()
+    # En un servidor, o sin nadie delante de la consola, se pregunta por la cola de aprobaciones.
+    confirmador: permisos.Confirmador = (
+        permisos.ConfirmadorCola(cfg.permisos.espera_s) if servidor or not sys.stdin.isatty()
+        else permisos.ConfirmadorConsola())
+    permisos.instalar(permisos.Control(permisos.Politica(cfg), confirmador, permisos.Auditoria()))
+    # Lo último: las herramientas solo se activan con los permisos ya puestos.
+    activar_herramientas(cfg.permisos.herramientas)
     return guardia
+
+
+def activar_herramientas(nombres: list[str]) -> None:
+    """Activa las herramientas en la config de OpenJarvis en memoria (load_config la guarda en caché).
+
+    No van en ~/.openjarvis/config.toml para que un `jarvis` a secas, sin permisos, no las tenga.
+    """
+    import openjarvis.tools  # noqa: F401 - registra las de OpenJarvis
+    from openjarvis.core.config import load_config
+    from openjarvis.core.registry import ToolRegistry
+
+    desconocidas = sorted(set(nombres) - set(ToolRegistry.keys()))
+    if desconocidas:
+        raise SystemExit(f"jarvis.toml: herramientas desconocidas: {', '.join(desconocidas)}")
+    load_config().tools.enabled = list(nombres)
+
+
+def resolver_pendiente(id_accion: str, aprobar: bool) -> str:
+    """Aprueba o rechaza una petición que siga pendiente."""
+    from openjarvis.tools import approval_store as ap
+
+    cola = ap.ApprovalStore()
+    try:
+        accion = cola.get_action(id_accion)
+        if accion is None:
+            return f"no existe la acción {id_accion}"
+        if accion.status != ap.STATUS_PENDING:
+            return f"la acción {id_accion} ya no está pendiente ({accion.status})"
+        cola.update_status(id_accion, ap.STATUS_APPROVED if aprobar else ap.STATUS_DENIED)
+        return f"{'aprobada' if aprobar else 'denegada'}: {accion.description}"
+    finally:
+        cola.close()
+
+
+def listar_pendientes() -> str:
+    from openjarvis.tools import approval_store as ap
+
+    cola = ap.ApprovalStore()
+    try:
+        return "\n".join(f"{a.id}  {a.description}" for a in cola.list_pending()) or "nada pendiente"
+    finally:
+        cola.close()
+
+
+def ver_auditoria(cuantas: int = 20) -> str:
+    import datetime as dt
+
+    from openjarvis.core.paths import get_config_dir
+    from openjarvis.security.audit import AuditLogger
+
+    registro = AuditLogger(get_config_dir() / "audit.db")
+    eventos = registro.query(limit=10_000)
+    eventos = sorted(eventos, key=lambda e: e.timestamp)[-cuantas:]
+    integra, fila = registro.verify_chain()
+    lineas = [f"{dt.datetime.fromtimestamp(e.timestamp):%d/%m %H:%M:%S}  {e.action_taken}  {e.content_preview[:200]}"
+              for e in eventos]
+    lineas.append("registro íntegro" if integra else f"REGISTRO MANIPULADO a partir de la fila {fila}")
+    return "\n".join(lineas)
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -68,7 +145,19 @@ def main(argv: list[str] | None = None) -> None:
         print(f"en pausa: {e.motivo}" if e.pausada else "activo: el modelo local se puede usar")
         return
 
-    preparar()
+    if argv[:1] == ["pendientes"]:
+        print(listar_pendientes())
+        return
+    if argv[:1] in (["aprobar"], ["denegar"]):
+        if len(argv) != 2:
+            raise SystemExit(f"uso: jarvisx {argv[0]} ID")
+        print(resolver_pendiente(argv[1], argv[0] == "aprobar"))
+        return
+    if argv[:1] == ["auditoria"]:
+        print(ver_auditoria(int(argv[1]) if len(argv) > 1 and argv[1].isdigit() else 20))
+        return
+
+    preparar(servidor=any(a in SERVIDORES for a in argv))
     from openjarvis.cli import main as openjarvis_main
 
     sys.argv = ["jarvis", *argv]

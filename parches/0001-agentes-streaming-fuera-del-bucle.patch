@@ -1,0 +1,29 @@
+diff --git a/src/openjarvis/server/agent_manager_routes.py b/src/openjarvis/server/agent_manager_routes.py
+index 6a1d062..9740b22 100644
+--- a/src/openjarvis/server/agent_manager_routes.py
++++ b/src/openjarvis/server/agent_manager_routes.py
+@@ -2,6 +2,7 @@
+ 
+ from __future__ import annotations
+ 
++import asyncio
+ import contextvars
+ import logging
+ import re as _re
+@@ -1531,12 +1532,14 @@ async def _stream_managed_agent(
+ 
+                     try:
+                         if tool_name in resolved_by_name:
+-                            result = stream_tool_executor.execute(
++                            # Off the event loop: a tool may wait for human approval.
++                            result = await asyncio.to_thread(
++                                stream_tool_executor.execute,
+                                 MsgToolCall(
+                                     id=tc["id"],
+                                     name=tool_name,
+                                     arguments=tool_args,
+-                                )
++                                ),
+                             )
+                             tool_result_content = result.content
+                             tool_succeeded = bool(result.success)

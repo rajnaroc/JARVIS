@@ -1,4 +1,4 @@
-# JARVIS (sobre OpenJarvis): configuración de la fase 3, 12-dic-2026.
+# JARVIS (sobre OpenJarvis): configuración de la fase 4, 12-dic-2026.
 # Copia maestra: C:\Users\Usuario\Desktop\Proyectos\JARVIS\config\config.toml
 # Se copia a ~/.openjarvis con `jarvisx instalar` (deja .bak de la anterior).
 # La identidad de JARVIS está en ~/.openjarvis/SOUL.md (origen: jarvis_ext/src/jarvis_ext/persona/SOUL.md).
@@ -10,10 +10,10 @@ default = "ollama"
 # 9b elegido el 12-dic-2026: honesto sobre lo que no puede hacer (el 4b prometía leer
 # ficheros sin tener herramienta). 6,7 GB: 84 % GPU / 16 % CPU, ~10-13 s por respuesta.
 default_model = "qwen3.5:9b"
+# Baja: con herramientas hace falta precisión (la API web pide 0,7; jarvisx la limita a 0,2).
+temperature = 0.2
 
 [agent]
-# Sin herramientas hasta la fase 4: la API web aprueba sola las acciones sensibles
-# (confirm_callback=lambda _prompt: True en server/agent_manager_routes.py).
 default_agent = "orchestrator"
 context_from_memory = true
 # Sustituye el «You are OpenJarvis…» por defecto; la personalidad completa está en SOUL.md.
@@ -30,6 +30,11 @@ max_facts = 1000
 [sessions]
 enabled = true
 max_age_hours = 168.0
+
+# Aquí solo lo inofensivo: es lo que tendría un `jarvis` a secas, que no aplica los permisos
+# de JARVIS. Las herramientas de verdad están en config/jarvis.toml y las activa jarvisx.
+[tools]
+enabled = ["calculator", "think"]
 
 [server]
 host = "127.0.0.1"
@@ -50,3 +55,5 @@ voice_id = "ef_dora"
 [security]
 # Perfil recomendado por jarvis doctor: limite de peticiones, sin atajos locales, solo 127.0.0.1.
 profile = "personal"
+# Segunda barrera de las herramientas de archivos de OpenJarvis (la primera es jarvis.toml).
+allowed_dirs = ['C:\Users\Usuario\Desktop', 'C:\Users\Usuario\Documents', 'C:\Users\Usuario\Downloads']

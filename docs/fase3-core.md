@@ -84,5 +84,5 @@ En la fase 6 (voz) habrá que hacer sitio a Whisper: bajar contexto o mover Whis
 ## 7. Incidencias
 
 - Durante la fase el servidor de Ollama dejó de arrancar desde su app (03:09; la app pidió una actualización a 0.40.22).
-  Se arrancó con `ollama serve` en una pestaña de terminal. **Pendiente**: comprobar que la app lo arranca sola tras reiniciar.
+  Se arrancó con `ollama serve` en una pestaña de terminal. Comprobado el 12-dic-2026 a las 21:06: vuelve a arrancar solo.
 - La descarga del 9b terminó con `unexpected EOF` al verificar; el segundo `pull` la completó.

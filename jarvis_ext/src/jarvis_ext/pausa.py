@@ -186,25 +186,82 @@ class Vigilante(threading.Thread):
 # Motor Ollama con guardia
 # ---------------------------------------------------------------------------
 
+INTENTOS = 3
+# Con herramientas hace falta precisión, no variedad. La API web pide 0,7 aunque config.toml diga otra cosa.
+TEMPERATURA_HERRAMIENTAS = 0.2
+
+
+def _con_precision(args: tuple[Any, ...], kwargs: dict[str, Any], intento: int = 1) -> dict[str, Any]:
+    """Con herramientas: temperatura baja, y razonar cuando hay que decidir si se usa una.
+
+    Medido el 12-dic-2026 con qwen3.5:9b. Sin razonar, se inventa el dato en vez de llamar a la
+    herramienta (acierta 28 de 44) y escribe mal la llamada (12 de 20 en «crea el archivo…»).
+    Razonando, 42 de 44; con la regla final de SOUL.md, 44 de 44. Cuesta unos 4 s en vez de 2.
+    Tras el resultado de una herramienta solo queda contarlo: ahí no se razona, salvo reintento.
+    """
+    if not kwargs.get("tools"):
+        return kwargs
+    kwargs = {**kwargs, "temperature": min(kwargs.get("temperature", 1.0), TEMPERATURA_HERRAMIENTAS)}
+    mensajes = args[0] if args else kwargs.get("messages") or []
+    decide = bool(mensajes) and getattr(mensajes[-1], "role", None) == "user"
+    if decide or intento > 1:
+        kwargs["think"] = True
+        kwargs["max_tokens"] = max(kwargs.get("max_tokens", 0), 2048)  # el razonamiento también gasta
+    return kwargs
+
+
+def llamada_mal_escrita(exc: Exception) -> bool:
+    """¿Ha rechazado Ollama la respuesta porque el modelo escribió mal la llamada a una herramienta?
+
+    Medido el 12-dic-2026 con qwen3.5:9b y file_write: entre 1 de 8 y 6 de cada 10 veces, según la petición.
+    Ollama lo devuelve como error 500: «expected element type <function> but have <parameter>»
+    o «XML syntax error on line 6: unexpected end element </parameter>».
+    """
+    return any(t in str(exc) for t in ("expected element type", "XML syntax error"))
+
+
 def crear_motor_con_guardia(base: type, guardia: Guardia) -> type:
-    """Subclase del motor de Ollama de OpenJarvis que comprueba la pausa antes de generar."""
+    """Subclase del motor de Ollama de OpenJarvis.
+
+    Comprueba la pausa antes de generar y repite la generación si el modelo escribió mal la
+    llamada a una herramienta. Repetir es seguro: la herramienta todavía no se ha ejecutado.
+    """
 
     class OllamaConGuardia(base):  # type: ignore[misc, valid-type]
         _guardia_jarvis = guardia
 
         def generate(self, *args: Any, **kwargs: Any) -> Any:
-            self._guardia_jarvis.comprobar()
-            return super().generate(*args, **kwargs)
+            for intento in range(1, INTENTOS + 1):
+                self._guardia_jarvis.comprobar()
+                try:
+                    return super().generate(*args, **_con_precision(args, kwargs, intento))
+                except RuntimeError as exc:
+                    if intento == INTENTOS or not llamada_mal_escrita(exc):
+                        raise
+                    log.info("llamada a herramienta mal escrita por el modelo; reintento %d", intento)
 
         async def stream(self, *args: Any, **kwargs: Any):  # type: ignore[override]
-            self._guardia_jarvis.comprobar()
-            async for trozo in super().stream(*args, **kwargs):
+            async for trozo in self._repetir(super().stream, args, kwargs):
                 yield trozo
 
         async def stream_full(self, *args: Any, **kwargs: Any):  # type: ignore[override]
-            self._guardia_jarvis.comprobar()
-            async for trozo in super().stream_full(*args, **kwargs):
+            async for trozo in self._repetir(super().stream_full, args, kwargs):
                 yield trozo
+
+        async def _repetir(self, generar: Callable[..., Any], args: Any, kwargs: Any):
+            """Reintenta solo si aún no se ha entregado nada: lo ya enviado no se puede retirar."""
+            for intento in range(1, INTENTOS + 1):
+                self._guardia_jarvis.comprobar()
+                entregado = False
+                try:
+                    async for trozo in generar(*args, **_con_precision(args, kwargs, intento)):
+                        entregado = True
+                        yield trozo
+                    return
+                except RuntimeError as exc:
+                    if entregado or intento == INTENTOS or not llamada_mal_escrita(exc):
+                        raise
+                    log.info("llamada a herramienta mal escrita por el modelo; reintento %d", intento)
 
     OllamaConGuardia.__name__ = OllamaConGuardia.__qualname__ = "OllamaConGuardia"
     return OllamaConGuardia

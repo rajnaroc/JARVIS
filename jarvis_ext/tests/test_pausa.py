@@ -175,3 +175,55 @@ def test_instalar_en_registro_real(cfg):
         assert pausa.instalar(g) is nuevo  # idempotente
     finally:
         entradas["ollama"] = original
+
+
+class MotorQueFalla:
+    """Falla `fallos` veces como Ollama cuando el modelo escribe mal la llamada."""
+
+    def __init__(self, fallos: int, error: str = "Ollama returned 500: expected element type <function>") -> None:
+        self.fallos, self.error, self.veces = fallos, error, 0
+
+    def _quizas(self) -> None:
+        self.veces += 1
+        if self.veces <= self.fallos:
+            raise RuntimeError(self.error)
+
+    def generate(self, *a, **k):
+        self._quizas()
+        return {"content": "hola"}
+
+    async def stream(self, *a, **k):
+        self._quizas()
+        yield "hola"
+
+    async def stream_full(self, *a, **k):
+        yield "ya enviado"
+        self._quizas()
+
+
+def test_reintenta_llamadas_mal_escritas(cfg):
+    M = pausa.crear_motor_con_guardia(MotorQueFalla, pausa.Guardia(cfg))
+    assert M(2).generate([], model="x") == {"content": "hola"}
+    assert asyncio.run(_juntar(M(2).stream([], model="x"))) == ["hola"]
+    xml = "Ollama returned 500: XML syntax error on line 6: unexpected end element </parameter>"
+    assert M(1, xml).generate([], model="x") == {"content": "hola"}
+    for m, veces in ((M(9), pausa.INTENTOS), (M(9, "Ollama returned 500: otra cosa"), 1)):
+        with pytest.raises(RuntimeError):
+            m.generate([], model="x")
+        assert m.veces == veces
+    m = M(1)
+    with pytest.raises(RuntimeError):  # ya había entregado texto: no se repite
+        asyncio.run(_juntar(m.stream_full([], model="x")))
+    assert m.veces == 1
+
+
+def test_con_herramientas_precisa_y_razona():
+    from openjarvis.core.types import Message, Role
+
+    usuario, tras = ([Message(role=Role.USER, content="x")],), ([Message(role=Role.TOOL, content="x")],)
+    f = pausa._con_precision
+    assert f(usuario, {"temperature": 0.7}) == {"temperature": 0.7}  # sin herramientas no toca nada
+    assert f(usuario, {"temperature": 0.7, "tools": [1], "max_tokens": 512}) == {
+        "tools": [1], "temperature": 0.2, "think": True, "max_tokens": 2048}
+    assert f(tras, {"temperature": 0.0, "tools": [1]}) == {"tools": [1], "temperature": 0.0}
+    assert f(tras, {"tools": [1]}, 2)["think"] is True

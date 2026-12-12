@@ -36,8 +36,25 @@ class PausaConfig:
 
 
 @dataclass(slots=True)
+class PermisosConfig:
+    """Qué puede tocar JARVIS (ver permisos.py). Sin rutas, no puede leer ni escribir nada."""
+
+    # herramientas que tiene JARVIS al arrancar con jarvisx
+    herramientas: list[str] = field(default_factory=lambda: ["calculator", "think"])
+    # leer sin preguntar
+    rutas_lectura: list[str] = field(default_factory=list)
+    # crear y modificar, siempre con confirmación (también se pueden leer)
+    rutas_escritura: list[str] = field(default_factory=list)
+    # aplicaciones que se abren sin preguntar (nombre tal como sale en listar_aplicaciones)
+    apps_libres: list[str] = field(default_factory=list)
+    # segundos que espera el sí en la web antes de darlo por rechazado
+    espera_s: float = 180.0
+
+
+@dataclass(slots=True)
 class JarvisConfig:
     pausa: PausaConfig = field(default_factory=PausaConfig)
+    permisos: PermisosConfig = field(default_factory=PermisosConfig)
 
     @property
     def fichero_pausa_manual(self) -> Path:
@@ -53,8 +70,16 @@ def cargar(ruta: Path | None = None) -> JarvisConfig:
         return cfg
     with open(ruta, "rb") as fh:
         datos = tomllib.load(fh)
-    for clave, valor in datos.get("pausa", {}).items():
-        if not hasattr(cfg.pausa, clave):
-            raise ValueError(f"{ruta}: clave desconocida en [pausa]: {clave}")
-        setattr(cfg.pausa, clave, valor)
+    for seccion, claves in datos.items():
+        destino = getattr(cfg, seccion, None) if seccion in ("pausa", "permisos") else None
+        if destino is None or not isinstance(claves, dict):
+            raise ValueError(f"{ruta}: sección desconocida: [{seccion}]")
+        for clave, valor in claves.items():
+            if not hasattr(destino, clave):
+                raise ValueError(f"{ruta}: clave desconocida en [{seccion}]: {clave}")
+            if isinstance(getattr(destino, clave), list) and not (
+                isinstance(valor, list) and all(isinstance(x, str) and x.strip() for x in valor)
+            ):
+                raise ValueError(f"{ruta}: [{seccion}] {clave} debe ser una lista de textos")
+            setattr(destino, clave, valor)
     return cfg
