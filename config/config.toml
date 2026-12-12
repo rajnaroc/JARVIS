@@ -1,0 +1,52 @@
+# JARVIS (sobre OpenJarvis): configuración de la fase 3, 12-dic-2026.
+# Copia maestra: C:\Users\Usuario\Desktop\Proyectos\JARVIS\config\config.toml
+# Se copia a ~/.openjarvis con `jarvisx instalar` (deja .bak de la anterior).
+# La identidad de JARVIS está en ~/.openjarvis/SOUL.md (origen: jarvis_ext/src/jarvis_ext/persona/SOUL.md).
+
+[engine]
+default = "ollama"
+
+[intelligence]
+# 9b elegido el 12-dic-2026: honesto sobre lo que no puede hacer (el 4b prometía leer
+# ficheros sin tener herramienta). 6,7 GB: 84 % GPU / 16 % CPU, ~10-13 s por respuesta.
+default_model = "qwen3.5:9b"
+
+[agent]
+# Sin herramientas hasta la fase 4: la API web aprueba sola las acciones sensibles
+# (confirm_callback=lambda _prompt: True en server/agent_manager_routes.py).
+default_agent = "orchestrator"
+context_from_memory = true
+# Sustituye el «You are OpenJarvis…» por defecto; la personalidad completa está en SOUL.md.
+default_system_prompt = "Eres JARVIS, el asistente personal de IA del usuario, ejecutándote en local en su propio ordenador. No eres un servicio en la nube ni Claude, ChatGPT, Gemini ni ningún otro asistente de marca. Si te preguntan quién eres, di que eres JARVIS. Responde en español, con utilidad, concisión y exactitud."
+
+# Memoria automática: extrae datos duraderos de las conversaciones y los guarda
+# entre reinicios (~/.openjarvis/memory_facts.jsonl). Ver/borrar: jarvisx memory list / clear.
+[memory]
+enabled = true
+backend = "local"
+max_facts = 1000
+
+# Sesiones persistentes (~/.openjarvis/sessions.db): 7 días en vez de 24 h.
+[sessions]
+enabled = true
+max_age_hours = 168.0
+
+[server]
+host = "127.0.0.1"
+port = 8000
+
+[analytics]
+# Analítica externa (PostHog) apagada y decisión registrada para que no pregunte.
+enabled = false
+choice_recorded = true
+
+[speech]
+backend = "faster-whisper"
+model = "small"
+language = "es"
+device = "cuda"
+voice_id = "ef_dora"
+
+[security]
+# Perfil recomendado por jarvis doctor: limite de peticiones, sin atajos locales, solo 127.0.0.1.
+profile = "personal"

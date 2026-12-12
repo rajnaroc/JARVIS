@@ -1,0 +1,17 @@
+# Núcleo: clon de open-jarvis/OpenJarvis fijado en un commit (ver docs/fase2-instalacion.md).
+/OpenJarvis/
+
+# Python, caché de uv, instaladores y registros de pruebas
+/.uv/
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# Estado local
+/PAUSA.txt
+*.bak
+
+# Secretos: nunca en el repositorio
+.env
+*.key

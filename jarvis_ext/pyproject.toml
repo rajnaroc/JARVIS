@@ -1,0 +1,21 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "jarvis-ext"
+version = "0.1.0"
+description = "Extensiones de JARVIS sobre OpenJarvis (identidad, pausa por FrankyCoach, herramientas propias)"
+requires-python = ">=3.11,<3.14"
+# Todo lo que usa ya lo instala OpenJarvis (httpx, psutil, click, tomllib de la stdlib).
+dependencies = ["openjarvis"]
+
+[project.scripts]
+jarvisx = "jarvis_ext.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/jarvis_ext"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_default_fixture_loop_scope = "function"

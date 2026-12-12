@@ -1,0 +1,10 @@
+# Configuración propia de JARVIS (la de OpenJarvis está en config.toml).
+
+[pausa]
+# JARVIS no usa el modelo local mientras FrankyCoach entrena (decisión del 12-dic-2026).
+activa = true
+franky_datos = 'C:\Users\Usuario\Desktop\Proyectos\OnePieceTCG-Bot\datos-motor'
+tarea = "FrankyCoach diario"
+intervalo_s = 60
+cache_s = 15
+ollama_host = "http://127.0.0.1:11434"
