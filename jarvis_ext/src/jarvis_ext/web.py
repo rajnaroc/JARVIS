@@ -1,0 +1,159 @@
+"""Rutas propias para la web de JARVIS, bajo /v1/jarvis. Se añaden al crear el servidor de OpenJarvis.
+
+    GET    /v1/jarvis/estado          CPU, RAM, GPU, discos, modelos cargados y pausa
+    GET    /v1/jarvis/recuerdos       lo que JARVIS recuerda del usuario
+    DELETE /v1/jarvis/recuerdos/{id}  olvida uno
+    GET    /v1/jarvis/auditoria       últimas decisiones sobre herramientas
+"""
+
+from __future__ import annotations
+
+import functools
+import hashlib
+import json
+import time
+from typing import Any
+
+import httpx
+import psutil
+
+from jarvis_ext.herramientas.sistema import leer_gpu
+from jarvis_ext.pausa import Guardia
+
+# Nombres con los que se puede llamar al servidor. Con otro (una web que apunte su dominio a
+# 127.0.0.1, «DNS rebinding») se rechaza: podría leer la API local y aprobar acciones.
+HOSTS = ["127.0.0.1", "localhost"]
+
+
+def medir() -> dict[str, Any]:
+    """Estado del equipo en números. Lo que no se puede medir no aparece; nunca se inventa."""
+    ram = psutil.virtual_memory()
+    discos = []
+    for d in psutil.disk_partitions(all=False):
+        try:
+            u = psutil.disk_usage(d.mountpoint)
+        except OSError:
+            continue  # lector vacío o unidad bloqueada
+        discos.append({"unidad": d.device.rstrip("\\"), "libre": u.free, "total": u.total, "porcentaje": u.percent})
+    return {
+        "momento": time.time(),
+        "cpu": {"uso": psutil.cpu_percent(interval=0.3), "nucleos": psutil.cpu_count(logical=False),
+                "hilos": psutil.cpu_count()},
+        "ram": {"usada": ram.used, "disponible": ram.available, "total": ram.total, "porcentaje": ram.percent},
+        "gpus": leer_gpu(),
+        "discos": discos,
+        "encendido_s": time.time() - psutil.boot_time(),
+    }
+
+
+def modelos_cargados(host: str) -> list[dict[str, Any]] | None:
+    """Modelos que Ollama tiene ahora en memoria. None si Ollama no responde."""
+    try:
+        r = httpx.get(f"{host}/api/ps", timeout=3)
+        r.raise_for_status()
+        return [{"nombre": m["name"], "memoria": m.get("size", 0), "en_gpu": m.get("size_vram", 0)}
+                for m in r.json().get("models", [])]
+    except (httpx.HTTPError, ValueError, KeyError):
+        return None
+
+
+def id_recuerdo(recuerdo: Any) -> str:
+    """Identificador estable: no cambia si se añaden o borran otros (un índice sí)."""
+    return hashlib.sha256(f"{recuerdo.created_at}|{recuerdo.text}".encode()).hexdigest()[:16]
+
+
+def olvidar(almacen: Any, id_: str) -> bool:
+    """Borra un recuerdo. OpenJarvis solo sabe borrarlos todos; se usa su mismo bloqueo entre procesos."""
+    from openjarvis.memory.store import _cross_process_lock
+
+    with almacen._lock, _cross_process_lock(almacen._lock_path()):  # noqa: SLF001
+        almacen._sync_from_disk_locked()  # noqa: SLF001
+        quedan = [f for f in almacen._facts if id_recuerdo(f) != id_]  # noqa: SLF001
+        if len(quedan) == len(almacen._facts):  # noqa: SLF001
+            return False
+        almacen._facts = quedan  # noqa: SLF001
+        almacen._flush()  # noqa: SLF001
+    return True
+
+
+def leer_auditoria(registro: Any, cuantas: int) -> dict[str, Any]:
+    """Últimas decisiones, la más reciente primero, y si la cadena de hash sigue íntegra."""
+    eventos = sorted(registro.query(limit=10_000), key=lambda e: e.timestamp, reverse=True)
+    filas = []
+    for e in eventos:
+        try:
+            detalle = json.loads(e.content_preview)
+            herramienta, args = detalle["herramienta"], detalle["argumentos"]
+        except (ValueError, KeyError, TypeError):
+            continue  # eventos de OpenJarvis, que repiten lo mismo sin detalle
+        filas.append({"momento": e.timestamp, "herramienta": herramienta, "decision": e.action_taken,
+                      "argumentos": json.dumps(args, ensure_ascii=False)[:300]})
+        if len(filas) == cuantas:
+            break
+    return {"eventos": filas, "integro": registro.verify_chain()[0]}
+
+
+def crear_router(guardia: Guardia) -> Any:
+    from fastapi import APIRouter, HTTPException, Query
+
+    router = APIRouter(prefix="/v1/jarvis", tags=["jarvis"])
+
+    # `def` y no `async def`: FastAPI las ejecuta en hilos y no frenan el servidor.
+    @router.get("/estado")
+    def estado() -> dict[str, Any]:
+        e = guardia.ultimo()
+        return {**medir(), "modelos": modelos_cargados(guardia.pausa.ollama_host),
+                "pausa": {"activa": e.pausada, "motivo": e.motivo}}
+
+    @router.get("/recuerdos")
+    def recuerdos() -> dict[str, Any]:
+        from openjarvis.cli.memory_cmd import _get_fact_store
+
+        return {"recuerdos": [
+            {"id": id_recuerdo(f), "texto": f.text, "origen": f.source, "creado": f.created_at,
+             "en_uso": f.trusted_for_recall}
+            for f in reversed(_get_fact_store().list())]}
+
+    @router.delete("/recuerdos/{id_}")
+    def borrar(id_: str) -> dict[str, Any]:
+        from openjarvis.cli.memory_cmd import _get_fact_store
+
+        if not olvidar(_get_fact_store(), id_):
+            raise HTTPException(404, "Ese recuerdo ya no existe")
+        return {"borrado": id_}
+
+    @router.get("/auditoria")
+    def auditoria(cuantas: int = Query(50, ge=1, le=500)) -> dict[str, Any]:
+        from openjarvis.core.paths import get_config_dir
+        from openjarvis.security.audit import AuditLogger
+
+        registro = AuditLogger(get_config_dir() / "audit.db")
+        try:
+            return leer_auditoria(registro, cuantas)
+        finally:
+            registro._conn.close()  # noqa: SLF001
+
+    return router
+
+
+def instalar(guardia: Guardia) -> None:
+    """Hace que create_app de OpenJarvis incluya las rutas de JARVIS. Idempotente."""
+    from openjarvis.server import app as modulo
+
+    original = getattr(modulo.create_app, "_jarvis_original", modulo.create_app)
+
+    @functools.wraps(original)
+    def create_app(*args: Any, **kwargs: Any) -> Any:
+        from starlette.middleware.trustedhost import TrustedHostMiddleware
+
+        app = original(*args, **kwargs)
+        antes = len(app.router.routes)
+        app.include_router(crear_router(guardia))
+        # La web captura todo lo que no conoce («/{full_path:path}»): las nuestras van delante.
+        rutas = app.router.routes
+        rutas[:] = rutas[antes:] + rutas[:antes]
+        app.add_middleware(TrustedHostMiddleware, allowed_hosts=HOSTS)
+        return app
+
+    create_app._jarvis_original = original  # type: ignore[attr-defined]
+    modulo.create_app = create_app

@@ -110,6 +110,14 @@ class Guardia:
             self._cache = (ahora, e)
             return e
 
+    def ultimo(self) -> EstadoPausa:
+        """Lo último que se sabe, sin volver a preguntar a Windows (cuesta 1,7 s). Para la web.
+
+        El Vigilante lo renueva cada `intervalo_s`.
+        """
+        cache = self._cache
+        return cache[1] if cache else self.estado()
+
     def comprobar(self) -> None:
         e = self.estado()
         if e.pausada:

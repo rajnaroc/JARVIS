@@ -1,0 +1,4043 @@
+diff --git a/frontend/index.html b/frontend/index.html
+index eeced65..2cd1d43 100644
+--- a/frontend/index.html
++++ b/frontend/index.html
+@@ -1,5 +1,5 @@
+ <!DOCTYPE html>
+-<html lang="en">
++<html lang="es">
+ <head>
+   <meta charset="UTF-8" />
+   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+@@ -7,7 +7,7 @@
+   <meta name="description" content="OpenJarvis — on-device AI assistant" />
+   <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+   <link rel="icon" href="/favicon.ico" />
+-  <title>OpenJarvis</title>
++  <title>JARVIS</title>
+ </head>
+ <body>
+   <div id="root"></div>
+diff --git a/frontend/src/App.tsx b/frontend/src/App.tsx
+index af442ff..959f30e 100644
+--- a/frontend/src/App.tsx
++++ b/frontend/src/App.tsx
+@@ -2,9 +2,10 @@ import { useEffect, useState, useCallback, useRef } from 'react';
+ import { Routes, Route } from 'react-router';
+ import { Layout } from './components/Layout';
+ import { ChatPage } from './pages/ChatPage';
+-import { DashboardPage } from './pages/DashboardPage';
++import { EquipoPage } from './pages/EquipoPage';
++import { MemoriaPage } from './pages/MemoriaPage';
++import { ActividadPage } from './pages/ActividadPage';
+ import { SettingsPage } from './pages/SettingsPage';
+-import { GetStartedPage } from './pages/GetStartedPage';
+ import { AgentsPage } from './pages/AgentsPage';
+ import { DataSourcesPage } from './pages/DataSourcesPage';
+ import { LogsPage } from './pages/LogsPage';
+@@ -12,11 +13,9 @@ import { CommandPalette } from './components/CommandPalette';
+ import { SetupScreen } from './components/SetupScreen';
+ import { Toaster } from './components/ui/sonner';
+ import { useAppStore } from './lib/store';
+-import { fetchModels, fetchServerInfo, fetchSavings, submitSavings, isTauri } from './lib/api';
+-import { OptInModal } from './components/OptInModal';
++import { fetchModels, fetchServerInfo, fetchSavings, isTauri } from './lib/api';
+ import { UpdateChecker } from './components/Desktop/UpdateChecker';
+ import { track, hashId } from './lib/analytics';
+-import { offerAnalyticsChoice } from './lib/analytics-invitation';
+ 
+ export default function App() {
+   const [setupDone, setSetupDone] = useState(!isTauri());
+@@ -38,16 +37,6 @@ export default function App() {
+   const settings = useAppStore((s) => s.settings);
+   const commandPaletteOpen = useAppStore((s) => s.commandPaletteOpen);
+   const setCommandPaletteOpen = useAppStore((s) => s.setCommandPaletteOpen);
+-  const optInEnabled = useAppStore((s) => s.optInEnabled);
+-  const optInDisplayName = useAppStore((s) => s.optInDisplayName);
+-  const optInEmail = useAppStore((s) => s.optInEmail);
+-  const optInAnonId = useAppStore((s) => s.optInAnonId);
+-  const optInModalSeen = useAppStore((s) => s.optInModalSeen);
+-  const optInModalOpen = useAppStore((s) => s.optInModalOpen);
+-  const setOptInModalOpen = useAppStore((s) => s.setOptInModalOpen);
+-  const markOptInModalSeen = useAppStore((s) => s.markOptInModalSeen);
+-  const savings = useAppStore((s) => s.savings);
+-
+   // Apply theme class to <html>
+   useEffect(() => {
+     const root = document.documentElement;
+@@ -89,51 +78,13 @@ export default function App() {
+     fetchServerInfo().then(setServerInfo).catch(() => {});
+   }, [setupDone, setServerInfo]);
+ 
+-  // Poll savings and optionally share to Supabase
++  // Uso del servidor (respuestas y tokens) para el panel. JARVIS no lo comparte con nadie.
+   useEffect(() => {
+-    const refresh = () =>
+-      fetchSavings()
+-        .then((data) => {
+-          setSavings(data);
+-          if (optInEnabled && optInDisplayName && data) {
+-            const claudeEntry = data.per_provider.find(
+-              (p) => p.provider === 'claude-fable-5',
+-            );
+-            const dollarSavings = claudeEntry ? claudeEntry.total_cost : 0;
+-            const energySaved = data.per_provider.reduce(
+-              (sum, p) => sum + (p.energy_wh || 0),
+-              0,
+-            );
+-            const flopsSaved = data.per_provider.reduce(
+-              (sum, p) => sum + (p.flops || 0),
+-              0,
+-            );
+-            submitSavings({
+-              anon_id: optInAnonId,
+-              display_name: optInDisplayName,
+-              email: optInEmail,
+-              total_calls: data.total_calls,
+-              total_tokens: data.total_tokens,
+-              dollar_savings: dollarSavings,
+-              energy_wh_saved: energySaved,
+-              flops_saved: flopsSaved,
+-              token_counting_version: data.token_counting_version ?? 1,
+-            });
+-          }
+-        })
+-        .catch(() => {});
++    const refresh = () => fetchSavings().then(setSavings).catch(() => {});
+     refresh();
+     const interval = setInterval(refresh, 30000);
+     return () => clearInterval(interval);
+-  }, [optInEnabled, optInDisplayName, optInEmail, optInAnonId]); // eslint-disable-line react-hooks/exhaustive-deps
+-
+-  // Wait for desktop setup before fetching identity or marking the dialog seen.
+-  useEffect(() => offerAnalyticsChoice({
+-    ready: setupDone,
+-    sharingModalSeen: optInModalSeen,
+-    open: () => setOptInModalOpen(true),
+-    markSharingModalSeen: markOptInModalSeen,
+-  }), [setupDone, optInModalSeen, setOptInModalOpen, markOptInModalSeen]);
++  }, [setSavings]);
+ 
+   // Fire model_changed when the user switches models. First mount is
+   // not a "change" — only emit when both prev and current are real and
+@@ -194,9 +145,10 @@ export default function App() {
+       <Routes>
+         <Route element={<Layout />}>
+           <Route index element={<ChatPage />} />
+-          <Route path="dashboard" element={<DashboardPage />} />
++          <Route path="equipo" element={<EquipoPage />} />
++          <Route path="memoria" element={<MemoriaPage />} />
++          <Route path="actividad" element={<ActividadPage />} />
+           <Route path="settings" element={<SettingsPage />} />
+-          <Route path="get-started" element={<GetStartedPage />} />
+           <Route path="data-sources" element={<DataSourcesPage />} />
+           <Route path="agents" element={<AgentsPage />} />
+           <Route path="logs" element={<LogsPage />} />
+@@ -204,9 +156,6 @@ export default function App() {
+       </Routes>
+       <Toaster position="bottom-right" />
+       {commandPaletteOpen && <CommandPalette />}
+-      {optInModalOpen && (
+-        <OptInModal onClose={() => setOptInModalOpen(false)} />
+-      )}
+     </>
+   );
+ }
+diff --git a/frontend/src/components/ApprovalBell.tsx b/frontend/src/components/ApprovalBell.tsx
+index 19913f9..9aca37f 100644
+--- a/frontend/src/components/ApprovalBell.tsx
++++ b/frontend/src/components/ApprovalBell.tsx
+@@ -5,19 +5,19 @@ import type { PendingApproval } from '../lib/api';
+ 
+ const TIER_STYLES: Record<string, { label: string; color: string; bg: string }> = {
+   trivial: { label: 'Trivial', color: 'var(--color-text-secondary)', bg: 'color-mix(in srgb, var(--color-text-secondary) 10%, transparent)' },
+-  low:     { label: 'Low',     color: '#3b82f6',                    bg: 'rgba(59,130,246,0.12)' },
+-  medium:  { label: 'Medium',  color: 'var(--color-warning)',       bg: 'color-mix(in srgb, var(--color-warning) 12%, transparent)' },
+-  high:    { label: 'High',    color: 'var(--color-error)',         bg: 'color-mix(in srgb, var(--color-error) 12%, transparent)' },
++  low:     { label: 'Bajo',    color: '#3b82f6',                    bg: 'rgba(59,130,246,0.12)' },
++  medium:  { label: 'Medio',  color: 'var(--color-warning)',       bg: 'color-mix(in srgb, var(--color-warning) 12%, transparent)' },
++  high:    { label: 'Alto',    color: 'var(--color-error)',         bg: 'color-mix(in srgb, var(--color-error) 12%, transparent)' },
+ };
+ 
+ function timeAgo(iso: string): string {
+   const diff = Date.now() - new Date(iso).getTime();
+   const m = Math.floor(diff / 60000);
+-  if (m < 1) return 'just now';
+-  if (m < 60) return `${m}m ago`;
++  if (m < 1) return 'ahora mismo';
++  if (m < 60) return `hace ${m} min`;
+   const h = Math.floor(m / 60);
+-  if (h < 24) return `${h}h ago`;
+-  return `${Math.floor(h / 24)}d ago`;
++  if (h < 24) return `hace ${h} h`;
++  return `hace ${Math.floor(h / 24)} d`;
+ }
+ 
+ export function ApprovalBell() {
+@@ -25,11 +25,17 @@ export function ApprovalBell() {
+   const [open, setOpen] = useState(false);
+   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+   const [processing, setProcessing] = useState<Record<string, boolean>>({});
++  const vistas = useRef(new Set<string>());
+   const containerRef = useRef<HTMLDivElement>(null);
+ 
+   const load = useCallback(async () => {
+     try {
+-      setApprovals(await fetchPendingApprovals());
++      const pendientes = await fetchPendingApprovals();
++      setApprovals(pendientes);
++      // JARVIS espera el sí: una petición nueva se enseña sola, no hay que ir a buscarla.
++      if (pendientes.some(a => !vistas.current.has(a.id))) setOpen(true);
++      else if (pendientes.length === 0 && vistas.current.size > 0) setOpen(false);
++      vistas.current = new Set(pendientes.map(a => a.id));
+     } catch {
+       // backend may not be running yet
+     }
+@@ -37,10 +43,15 @@ export function ApprovalBell() {
+ 
+   useEffect(() => {
+     load();
+-    const id = setInterval(load, 10000);
++    const id = setInterval(load, 2000);
+     return () => clearInterval(id);
+   }, [load]);
+ 
++  // Se ve en la pestaña aunque estés en otra
++  useEffect(() => {
++    document.title = approvals.length > 0 ? `(${approvals.length}) Permiso pendiente · JARVIS` : 'JARVIS';
++  }, [approvals.length]);
++
+   useEffect(() => {
+     if (!open) return;
+     const handler = (e: MouseEvent) => {
+@@ -80,8 +91,8 @@ export function ApprovalBell() {
+       <button
+         onClick={() => setOpen(o => !o)}
+         className="relative p-2 rounded-lg transition-colors cursor-pointer"
+-        title="Agent approvals"
+-        aria-label="Agent approvals"
++        title="Permisos pendientes"
++        aria-label="Permisos pendientes"
+         style={{
+           color: count > 0 ? 'var(--color-text)' : 'var(--color-text-secondary)',
+           background: open
+@@ -107,7 +118,7 @@ export function ApprovalBell() {
+         <div
+           className="absolute right-0 top-full mt-1 rounded-xl shadow-2xl overflow-hidden flex flex-col"
+           style={{
+-            width: '340px',
++            width: 'min(420px, calc(100vw - 64px))',
+             maxHeight: '500px',
+             background: 'var(--color-bg-secondary)',
+             border: '1px solid var(--color-border)',
+@@ -121,7 +132,7 @@ export function ApprovalBell() {
+             <div className="flex items-center gap-2">
+               <Bell size={13} style={{ color: 'var(--color-accent)' }} />
+               <span className="text-sm font-semibold" style={{ color: 'var(--color-text)' }}>
+-                Agent Approvals
++                {count > 0 ? 'JARVIS te pide permiso' : 'Permisos'}
+               </span>
+             </div>
+             {count > 0 && (
+@@ -132,7 +143,7 @@ export function ApprovalBell() {
+                   color: 'var(--color-error)',
+                 }}
+               >
+-                {count} pending
++                {count} pendiente{count > 1 ? 's' : ''}
+               </span>
+             )}
+           </div>
+@@ -143,7 +154,7 @@ export function ApprovalBell() {
+               <div className="flex flex-col items-center justify-center py-12 gap-2">
+                 <CheckCircle size={26} style={{ color: 'var(--color-text-secondary)', opacity: 0.35 }} />
+                 <span className="text-sm" style={{ color: 'var(--color-text-secondary)' }}>
+-                  No pending approvals
++                  Nada pendiente
+                 </span>
+               </div>
+             ) : (
+@@ -188,8 +199,8 @@ export function ApprovalBell() {
+ 
+                     {/* Description */}
+                     <p
+-                      className="text-[13px] mb-2.5 leading-snug"
+-                      style={{ color: 'var(--color-text)' }}
++                      className="text-[13px] mb-2.5 leading-snug whitespace-pre-wrap break-words overflow-y-auto"
++                      style={{ color: 'var(--color-text)', maxHeight: 260 }}
+                     >
+                       {action.description}
+                     </p>
+@@ -204,7 +215,7 @@ export function ApprovalBell() {
+                         }
+                       >
+                         {isExpanded ? <ChevronUp size={11} /> : <ChevronDown size={11} />}
+-                        {isExpanded ? 'Hide details' : 'View details'}
++                        {isExpanded ? 'Ocultar detalles' : 'Ver detalles'}
+                       </button>
+                     )}
+ 
+@@ -237,7 +248,7 @@ export function ApprovalBell() {
+                         }}
+                       >
+                         <CheckCircle size={12} />
+-                        Approve
++                        Aprobar
+                       </button>
+                       <button
+                         onClick={() => handleDeny(action.id)}
+@@ -250,7 +261,7 @@ export function ApprovalBell() {
+                         }}
+                       >
+                         <XCircle size={12} />
+-                        Deny
++                        Denegar
+                       </button>
+                     </div>
+                   </div>
+diff --git a/frontend/src/components/Chat/AudioPlayer.test.tsx b/frontend/src/components/Chat/AudioPlayer.test.tsx
+index d526a7f..4be3619 100644
+--- a/frontend/src/components/Chat/AudioPlayer.test.tsx
++++ b/frontend/src/components/Chat/AudioPlayer.test.tsx
+@@ -23,7 +23,7 @@ describe('AudioPlayer', () => {
+   it('renders audio player container and controls for relative src', () => {
+     const html = renderToStaticMarkup(<AudioPlayer src="/api/digest/audio" />);
+ 
+-    expect(html).toContain('Morning Digest');
++    expect(html).toContain('Resumen de la mañana');
+     expect(html).toContain('0:00');
+     expect(html).toContain('--:--');
+     expect(html).toContain('button');
+@@ -33,13 +33,13 @@ describe('AudioPlayer', () => {
+     const html = renderToStaticMarkup(<AudioPlayer src="blob:http://localhost/fake-audio" />);
+ 
+     expect(html).toContain('src="blob:http://localhost/fake-audio"');
+-    expect(html).toContain('Morning Digest');
++    expect(html).toContain('Resumen de la mañana');
+   });
+ 
+   it('renders audio element immediately when given a data URL', () => {
+     const html = renderToStaticMarkup(<AudioPlayer src="data:audio/mp3;base64,AAAA" />);
+ 
+     expect(html).toContain('src="data:audio/mp3;base64,AAAA"');
+-    expect(html).toContain('Morning Digest');
++    expect(html).toContain('Resumen de la mañana');
+   });
+ });
+diff --git a/frontend/src/components/Chat/AudioPlayer.tsx b/frontend/src/components/Chat/AudioPlayer.tsx
+index 408077b..f3bda55 100644
+--- a/frontend/src/components/Chat/AudioPlayer.tsx
++++ b/frontend/src/components/Chat/AudioPlayer.tsx
+@@ -76,7 +76,7 @@ export function AudioPlayer({ src }: AudioPlayerProps) {
+     };
+     const onError = () => {
+       setPlaying(false);
+-      setError('Playback failed');
++      setError('No se ha podido reproducir');
+     };
+ 
+     el.addEventListener('timeupdate', onTime);
+@@ -115,7 +115,7 @@ export function AudioPlayer({ src }: AudioPlayerProps) {
+       <button
+         onClick={toggle}
+         disabled={loading || !!error}
+-        aria-label={playing ? 'Pause' : 'Play'}
++        aria-label={playing ? 'Pausa' : 'Reproducir'}
+         className="flex items-center justify-center w-9 h-9 rounded-full transition-colors shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
+         style={{
+           background: 'var(--color-accent)',
+@@ -141,7 +141,7 @@ export function AudioPlayer({ src }: AudioPlayerProps) {
+             className="text-xs font-medium"
+             style={{ color: 'var(--color-text-secondary)' }}
+           >
+-            Morning Digest
++            Resumen de la mañana
+           </span>
+           {error && (
+             <span
+diff --git a/frontend/src/components/Chat/ChatArea.tsx b/frontend/src/components/Chat/ChatArea.tsx
+index ed886b0..8d13c0c 100644
+--- a/frontend/src/components/Chat/ChatArea.tsx
++++ b/frontend/src/components/Chat/ChatArea.tsx
+@@ -1,19 +1,17 @@
+-import { useRef, useEffect, useState, useCallback } from 'react';
+-import { useNavigate } from 'react-router';
++import { useRef, useEffect } from 'react';
+ import { MessageBubble } from './MessageBubble';
+ import { InputArea } from './InputArea';
+ import { StreamingDots } from './StreamingDots';
+ import { useAppStore } from '../../lib/store';
+ import { shouldAutoplayFinishedReply, useTtsStore } from '../../lib/tts';
+ import { stripThinkTags } from '../../lib/message-text';
+-import { Sparkles, PanelRightOpen, PanelRightClose, Database, MessageSquare, X } from 'lucide-react';
+-import { listConnectors } from '../../lib/connectors-api';
++import { PanelRightOpen, PanelRightClose } from 'lucide-react';
+ 
+ function getGreeting(): string {
+   const hour = new Date().getHours();
+-  if (hour < 12) return 'Good morning';
+-  if (hour < 18) return 'Good afternoon';
+-  return 'Good evening';
++  if (hour >= 6 && hour < 14) return 'Buenos días';
++  if (hour >= 14 && hour < 21) return 'Buenas tardes';
++  return 'Buenas noches';
+ }
+ 
+ export function ChatArea() {
+@@ -22,7 +20,6 @@ export function ChatArea() {
+   const streamState = useAppStore((s) => s.streamState);
+   const systemPanelOpen = useAppStore((s) => s.systemPanelOpen);
+   const toggleSystemPanel = useAppStore((s) => s.toggleSystemPanel);
+-  const navigate = useNavigate();
+   const listRef = useRef<HTMLDivElement>(null);
+   const shouldAutoScroll = useRef(true);
+   const wasStreaming = useRef(false);
+@@ -87,16 +84,6 @@ export function ChatArea() {
+   }, [activeId, messages, streamState.isStreaming, isCurrentChatStreaming, voiceOutputEnabled, voiceAutoplay]);
+   const currentStreamContent = isCurrentChatStreaming ? streamState.content : '';
+ 
+-  // Check if any data sources are connected
+-  const [hasConnectedSources, setHasConnectedSources] = useState<boolean | null>(null);
+-  const [bannerDismissed, setBannerDismissed] = useState(false);
+-
+-  useEffect(() => {
+-    listConnectors()
+-      .then((list) => setHasConnectedSources(list.some((c) => c.connected)))
+-      .catch(() => setHasConnectedSources(null));
+-  }, []);
+-
+   useEffect(() => {
+     // Sending a message always pins the view to the bottom, even if the
+     // user had scrolled up to read earlier messages.
+@@ -135,46 +122,17 @@ export function ChatArea() {
+   return (
+     <div className="flex flex-col h-full">
+       {/* Toggle bar */}
+-      <div className="flex items-center justify-end px-3 py-1.5 shrink-0">
++      <div className="hidden lg:flex items-center justify-end pl-3 pr-12 py-1.5 shrink-0">
+         <button
+           onClick={toggleSystemPanel}
+           className="p-1.5 rounded-md transition-colors cursor-pointer"
+           style={{ color: 'var(--color-text-tertiary)' }}
+-          title={`${systemPanelOpen ? 'Hide' : 'Show'} system panel (${navigator.platform.includes('Mac') ? '⌘' : 'Ctrl'}+I)`}
++          title={`${systemPanelOpen ? 'Ocultar' : 'Mostrar'} panel del equipo (${navigator.platform.includes('Mac') ? '⌘' : 'Ctrl'}+I)`}
+         >
+           <PanelIcon size={16} />
+         </button>
+       </div>
+ 
+-      {/* Data sources banner */}
+-      {hasConnectedSources === false && !bannerDismissed && (
+-        <div
+-          className="mx-4 mb-2 flex items-center gap-3 px-4 py-3 rounded-lg text-sm shrink-0"
+-          style={{
+-            background: 'var(--color-accent-subtle)',
+-            border: '1px solid var(--color-border)',
+-          }}
+-        >
+-          <Database size={16} style={{ color: 'var(--color-accent)', flexShrink: 0 }} />
+-          <span style={{ color: 'var(--color-text-secondary)', flex: 1 }}>
+-            Connect your data sources (Gmail, iMessage, Slack, etc.) to get personalized answers.
+-          </span>
+-          <button
+-            onClick={() => navigate('/data-sources')}
+-            className="px-3 py-1 rounded text-xs font-medium cursor-pointer"
+-            style={{ background: 'var(--color-accent)', color: 'var(--color-on-accent)', border: 'none' }}
+-          >
+-            Connect
+-          </button>
+-          <button
+-            onClick={() => setBannerDismissed(true)}
+-            className="p-1 rounded cursor-pointer"
+-            style={{ color: 'var(--color-text-tertiary)', background: 'transparent', border: 'none' }}
+-          >
+-            <X size={14} />
+-          </button>
+-        </div>
+-      )}
+       <div
+         ref={listRef}
+         onScroll={handleScroll}
+@@ -183,49 +141,20 @@ export function ChatArea() {
+         {isEmpty ? (
+           <div className="flex flex-col items-center justify-center h-full px-4">
+             <div
+-              className="w-12 h-12 rounded-2xl flex items-center justify-center mb-4"
+-              style={{ background: 'var(--color-accent-subtle)', color: 'var(--color-accent)' }}
+-            >
+-              <Sparkles size={24} />
+-            </div>
++              aria-hidden="true"
++              className="w-16 h-16 rounded-full mb-5"
++              style={{
++                border: '2px solid var(--color-accent)',
++                boxShadow: '0 0 24px var(--color-accent-glow), inset 0 0 18px var(--color-accent-glow)',
++              }}
++            />
+             <h2 className="text-xl font-semibold mb-2" style={{ color: 'var(--color-text)' }}>
+               {getGreeting()}
+             </h2>
+             <p className="text-sm text-center max-w-sm mb-6" style={{ color: 'var(--color-text-secondary)' }}>
+-              Ask anything. Your AI runs locally — private, fast, and always available.
++              Pregúntame por el ordenador, tus archivos o lo que necesites. Antes de cambiar algo, te pediré permiso.
+             </p>
+ 
+-            {/* Quick action hints */}
+-            <div className="flex gap-3">
+-              <button
+-                onClick={() => navigate('/data-sources')}
+-                className="flex items-center gap-2 px-4 py-2.5 rounded-lg text-xs cursor-pointer transition-colors"
+-                style={{
+-                  background: 'var(--color-bg-secondary)',
+-                  border: '1px solid var(--color-border)',
+-                  color: 'var(--color-text-secondary)',
+-                }}
+-                onMouseEnter={(e) => (e.currentTarget.style.borderColor = 'var(--color-accent)')}
+-                onMouseLeave={(e) => (e.currentTarget.style.borderColor = 'var(--color-border)')}
+-              >
+-                <Database size={14} style={{ color: 'var(--color-accent)' }} />
+-                Connect Data Sources
+-              </button>
+-              <button
+-                onClick={() => { navigate('/data-sources'); setTimeout(() => window.dispatchEvent(new CustomEvent('switch-tab', { detail: 'messaging' })), 100); }}
+-                className="flex items-center gap-2 px-4 py-2.5 rounded-lg text-xs cursor-pointer transition-colors"
+-                style={{
+-                  background: 'var(--color-bg-secondary)',
+-                  border: '1px solid var(--color-border)',
+-                  color: 'var(--color-text-secondary)',
+-                }}
+-                onMouseEnter={(e) => (e.currentTarget.style.borderColor = 'var(--color-accent)')}
+-                onMouseLeave={(e) => (e.currentTarget.style.borderColor = 'var(--color-border)')}
+-              >
+-                <MessageSquare size={14} style={{ color: 'var(--color-accent)' }} />
+-                Set Up Messaging Channels
+-              </button>
+-            </div>
+           </div>
+         ) : (
+           <div className="max-w-[var(--chat-max-width)] mx-auto px-4 py-6">
+diff --git a/frontend/src/components/Chat/InputArea.tsx b/frontend/src/components/Chat/InputArea.tsx
+index 97a78df..1dd9284 100644
+--- a/frontend/src/components/Chat/InputArea.tsx
++++ b/frontend/src/components/Chat/InputArea.tsx
+@@ -176,7 +176,7 @@ export function InputArea() {
+     const content = input.trim();
+     if (!content || streamState.isStreaming) return;
+     if (!selectedModel) {
+-      toast.error('Pick a model first (⌘K)');
++      toast.error('Elige antes un modelo (Ctrl+K)');
+       return;
+     }
+ 
+@@ -237,7 +237,7 @@ export function InputArea() {
+     setStreamState({
+       conversationId: convId,
+       isStreaming: true,
+-      phase: deepResearch ? 'Researching...' : 'Generating...',
++      phase: deepResearch ? 'Investigando…' : 'Pensando…',
+       elapsedMs: 0,
+       activeToolCalls: [],
+       content: '',
+@@ -267,7 +267,7 @@ export function InputArea() {
+               status: 'pending',
+             };
+             researchTraces.push(trace);
+-            setStreamState({ phase: `Searching: ${trace.query}` });
++            setStreamState({ phase: `Buscando: ${trace.query}` });
+             updateLastAssistant(
+               convId,
+               accumulatedContent,
+@@ -339,7 +339,7 @@ export function InputArea() {
+             // missing, KnowledgeStore locked, etc.). Without surfacing the
+             // message, the user sees only the generic "No response was
+             // generated" fallback and has no way to self-diagnose.
+-            const msg = ev.message || 'Research failed (no detail provided)';
++            const msg = ev.message || 'La investigación ha fallado, sin más detalle';
+             accumulatedContent = accumulatedContent
+               ? `${accumulatedContent}\n\n**Research stopped:** ${msg}`
+               : `**Research failed:** ${msg}`;
+@@ -384,12 +384,12 @@ export function InputArea() {
+         const eventName = sseEvent.event;
+ 
+         if (eventName === 'agent_turn_start') {
+-          setStreamState({ phase: 'Agent thinking...' });
++          setStreamState({ phase: 'Pensando…' });
+         } else if (eventName === 'inference_start') {
+-          setStreamState({ phase: 'Generating...' });
++          setStreamState({ phase: 'Pensando…' });
+           useAppStore.getState().addLogEntry({
+             timestamp: Date.now(), level: 'info', category: 'chat',
+-            message: `Generating with ${selectedModel}...`,
++            message: `Pensando con ${selectedModel}…`,
+           });
+         } else if (eventName === 'tool_call_start') {
+           try {
+@@ -402,7 +402,7 @@ export function InputArea() {
+             };
+             toolCalls.push(tc);
+             setStreamState({
+-              phase: `Calling ${data.tool}...`,
++              phase: `Usando ${data.tool}…`,
+               activeToolCalls: [...toolCalls],
+             });
+             updateLastAssistant(convId, accumulatedContent, [...toolCalls]);
+@@ -423,7 +423,7 @@ export function InputArea() {
+               tc.result = data.result;
+             }
+             setStreamState({
+-              phase: 'Generating...',
++              phase: 'Pensando…',
+               activeToolCalls: [...toolCalls],
+             });
+             updateLastAssistant(convId, accumulatedContent, [...toolCalls]);
+@@ -474,7 +474,7 @@ export function InputArea() {
+       useAppStore.getState().setLiveEnergy(null);
+     } finally {
+       if (!accumulatedContent) {
+-        accumulatedContent = 'No response was generated. Please try again.';
++        accumulatedContent = 'No ha habido respuesta. Prueba otra vez.';
+       }
+       const totalMs = Date.now() - startTime;
+       const appState = useAppStore.getState();
+@@ -568,10 +568,10 @@ export function InputArea() {
+               border: `1px solid ${deepResearch ? 'var(--color-accent)' : 'var(--color-border)'}`,
+               color: deepResearch ? 'var(--color-accent)' : 'var(--color-text-tertiary)',
+             }}
+-            title={deepResearch ? 'Deep Research: on' : 'Deep Research: off'}
++            title={deepResearch ? 'Investigación a fondo: activada' : 'Investigación a fondo: desactivada'}
+           >
+             <Search size={12} />
+-            Deep Research
++            Investigación a fondo
+           </button>
+         </div>
+         {deepResearch && corpusSync.syncing && corpusSync.itemsSynced > 0 && (
+@@ -579,7 +579,7 @@ export function InputArea() {
+             className="text-[11px] leading-snug"
+             style={{ color: 'var(--color-text-tertiary)' }}
+           >
+-            Searching over{' '}
++            Buscando en{' '}
+             <span key={corpusSync.itemsSynced} className="sync-bump" style={{ color: 'var(--color-text-secondary)' }}>
+               {corpusSync.itemsSynced.toLocaleString()}
+             </span>{' '}
+@@ -600,7 +600,7 @@ export function InputArea() {
+           value={input}
+           onChange={(e) => setInput(e.target.value)}
+           onKeyDown={handleKeyDown}
+-          placeholder={selectedModel ? 'Message OpenJarvis...' : 'Pick a model first (⌘K)...'}
++          placeholder={selectedModel ? 'Escribe a JARVIS' : 'Elige antes un modelo (Ctrl+K)'}
+           rows={1}
+           className="flex-1 bg-transparent outline-none resize-none text-sm leading-relaxed"
+           style={{ color: 'var(--color-text)', maxHeight: '200px' }}
+@@ -611,22 +611,24 @@ export function InputArea() {
+             onClick={stopStreaming}
+             className="p-2 rounded-xl transition-colors shrink-0 cursor-pointer"
+             style={{ background: 'var(--color-error)', color: 'var(--color-on-accent)' }}
+-            title="Stop generating"
++            title="Parar"
+           >
+             <Square size={16} />
+           </button>
+         ) : (
+           <div className="flex items-center gap-1">
+-            <MicButton
+-              state={speechState}
+-              onClick={handleMicClick}
+-              disabled={micDisabled}
+-              reason={micReason}
+-            />
++            {speechEnabled && speechAvailable && (
++              <MicButton
++                state={speechState}
++                onClick={handleMicClick}
++                disabled={micDisabled}
++                reason={micReason}
++              />
++            )}
+             <button
+               onClick={sendMessage}
+               disabled={streamState.isStreaming || !input.trim() || modelLoading || !selectedModel}
+-              title={selectedModel ? 'Send message' : 'Pick a model first (⌘K)'}
++              title={selectedModel ? 'Enviar' : 'Elige antes un modelo (Ctrl+K)'}
+               className="p-2 rounded-xl transition-colors shrink-0 cursor-pointer disabled:opacity-30 disabled:cursor-default"
+               style={{
+                 background: input.trim() ? 'var(--color-accent)' : 'var(--color-bg-tertiary)',
+@@ -640,8 +642,8 @@ export function InputArea() {
+       </div>
+       <div className="flex items-center justify-center mt-2 text-[11px]" style={{ color: 'var(--color-text-tertiary)' }}>
+         <span>
+-          <kbd className="font-mono">Enter</kbd> to send &middot;{' '}
+-          <kbd className="font-mono">Shift+Enter</kbd> for new line
++          <kbd className="font-mono">Enter</kbd> para enviar &middot;{' '}
++          <kbd className="font-mono">Shift+Enter</kbd> para otra línea
+         </span>
+       </div>
+     </div>
+diff --git a/frontend/src/components/Chat/MessageBubble.tsx b/frontend/src/components/Chat/MessageBubble.tsx
+index 652121b..da6681f 100644
+--- a/frontend/src/components/Chat/MessageBubble.tsx
++++ b/frontend/src/components/Chat/MessageBubble.tsx
+@@ -78,7 +78,7 @@ function CodeBlockPre({ children, ...props }: any) {
+           onMouseLeave={(e) => (e.currentTarget.style.color = 'var(--color-text-tertiary)')}
+         >
+           {copied ? <Check size={12} /> : <Copy size={12} />}
+-          {copied ? 'Copied' : 'Copy'}
++          {copied ? 'Copiado' : 'Copiar'}
+         </button>
+       </div>
+       <pre {...props} style={{ margin: 0, borderRadius: 0 }}>
+@@ -102,7 +102,7 @@ function CopyMessageButton({ content }: { content: string }) {
+       onClick={handleCopy}
+       className="p-1 rounded opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
+       style={{ color: 'var(--color-text-tertiary)' }}
+-      title="Copy message"
++      title="Copiar mensaje"
+     >
+       {copied ? <Check size={14} /> : <Copy size={14} />}
+     </button>
+diff --git a/frontend/src/components/Chat/MicButton.tsx b/frontend/src/components/Chat/MicButton.tsx
+index c5f4629..898c1a2 100644
+--- a/frontend/src/components/Chat/MicButton.tsx
++++ b/frontend/src/components/Chat/MicButton.tsx
+@@ -13,16 +13,16 @@ export function MicButton({ state, onClick, disabled, reason }: MicButtonProps)
+ 
+   const tooltipText =
+     reason === 'not-enabled'
+-      ? 'Enable in Settings'
++      ? 'Actívalo en Ajustes'
+       : reason === 'no-backend'
+-        ? 'Speech backend not configured'
++        ? 'Reconocimiento de voz sin configurar'
+         : reason === 'streaming'
+-          ? 'Wait for response'
++          ? 'Espera a la respuesta'
+           : state === 'recording'
+-            ? 'Stop recording'
++            ? 'Parar de grabar'
+             : state === 'transcribing'
+-              ? 'Transcribing...'
+-              : 'Voice input';
++              ? 'Transcribiendo…'
++              : 'Dictar';
+ 
+   const isInactive = disabled || state === 'transcribing';
+ 
+diff --git a/frontend/src/components/Chat/ResearchTimeline.tsx b/frontend/src/components/Chat/ResearchTimeline.tsx
+index be66a8a..2ea1ea4 100644
+--- a/frontend/src/components/Chat/ResearchTimeline.tsx
++++ b/frontend/src/components/Chat/ResearchTimeline.tsx
+@@ -171,7 +171,7 @@ export function ResearchTimeline({ traces, isLive, hasContent }: Props) {
+               boxShadow: '0 0 0 3px var(--color-accent-subtle)',
+             }}
+           />
+-          <StatusLine text="Analyzing query" />
++          <StatusLine text="Analizando la pregunta" />
+         </div>
+       </div>
+     );
+@@ -192,7 +192,7 @@ export function ResearchTimeline({ traces, isLive, hasContent }: Props) {
+           border: 'none',
+           padding: 0,
+         }}
+-        title={expanded ? 'Collapse search trace' : 'Expand search trace'}
++        title={expanded ? 'Ocultar búsquedas' : 'Ver búsquedas'}
+       >
+         <span>{summary}</span>
+         <Chevron size={12} />
+@@ -225,7 +225,7 @@ export function ResearchTimeline({ traces, isLive, hasContent }: Props) {
+                     boxShadow: '0 0 0 3px var(--color-accent-subtle)',
+                   }}
+                 />
+-                <StatusLine text="Synthesizing findings" />
++                <StatusLine text="Resumiendo lo encontrado" />
+               </div>
+             )}
+           </div>
+diff --git a/frontend/src/components/Chat/SpeakMessageButton.tsx b/frontend/src/components/Chat/SpeakMessageButton.tsx
+index cb36a57..187f8d5 100644
+--- a/frontend/src/components/Chat/SpeakMessageButton.tsx
++++ b/frontend/src/components/Chat/SpeakMessageButton.tsx
+@@ -32,12 +32,12 @@ export function SpeakMessageButton({ messageId, content }: Props) {
+         title={
+           messageError ||
+           (isMine && state === 'loading'
+-            ? 'Synthesizing...'
++            ? 'Preparando voz…'
+             : isMine && state === 'speaking'
+-              ? 'Stop'
+-              : 'Read aloud')
++              ? 'Parar'
++              : 'Leer en voz alta')
+         }
+-        aria-label={busy ? 'Stop reading message' : 'Read message aloud'}
++        aria-label={busy ? 'Dejar de leer' : 'Leer mensaje en voz alta'}
+       >
+         {busy ? <Square size={14} /> : <Volume2 size={14} />}
+       </button>
+diff --git a/frontend/src/components/Chat/SystemPanel.tsx b/frontend/src/components/Chat/SystemPanel.tsx
+index 04b982f..9efee50 100644
+--- a/frontend/src/components/Chat/SystemPanel.tsx
++++ b/frontend/src/components/Chat/SystemPanel.tsx
+@@ -1,315 +1,62 @@
+-import { useState, useEffect, useCallback } from 'react';
+-import {
+-  Zap,
+-  Activity,
+-  Thermometer,
+-  DollarSign,
+-  TrendingDown,
+-  Cloud,
+-  HardDrive,
+-  Hash,
+-  X,
+-  Trophy,
+-  ExternalLink,
+-} from 'lucide-react';
++import { X } from 'lucide-react';
++import type { ReactNode } from 'react';
++import { useEstado } from '../../lib/jarvis';
+ import { useAppStore } from '../../lib/store';
+-import { getBase, authHeaders } from '../../lib/api';
+-
+-interface EnergyData {
+-  total_energy_j?: number;
+-  energy_per_token_j?: number;
+-  avg_power_w?: number;
+-  cpu_temp_c?: number | null;
+-  gpu_temp_c?: number | null;
+-}
+-
+-interface TelemetryStats {
+-  total_requests?: number;
+-  total_tokens?: number;
+-}
+-
+-const CLOUD_PRICING = [
+-  { name: 'GPT-5.6 Sol', input: 5.00, output: 30.00, primary: true },
+-  { name: 'Claude Fable 5', input: 10.00, output: 50.00, primary: false },
+-  { name: 'Gemini 3.1 Pro', input: 2.00, output: 12.00, primary: false },
+-];
++import { Medidas, Modelos } from '../Jarvis/Medidas';
+ 
++/** Panel lateral del chat: estado real del equipo, modelo cargado y uso de esta sesión del servidor. */
+ export function SystemPanel() {
+-  const savings = useAppStore((s) => s.savings);
+   const toggleSystemPanel = useAppStore((s) => s.toggleSystemPanel);
+-  const optInEnabled = useAppStore((s) => s.optInEnabled);
+-  const setOptInModalOpen = useAppStore((s) => s.setOptInModalOpen);
+-  const liveEnergy = useAppStore((s) => s.liveEnergy);
+-  const [energy, setEnergy] = useState<EnergyData | null>(null);
+-  const [telemetry, setTelemetry] = useState<TelemetryStats | null>(null);
+-
+-  const fetchData = useCallback(async () => {
+-    try {
+-      const base = getBase();
+-      const [energyRes, telRes] = await Promise.allSettled([
+-        fetch(`${base}/v1/telemetry/energy`, { headers: authHeaders() }).then((r) => (r.ok ? r.json() : null)),
+-        fetch(`${base}/v1/telemetry/stats`, { headers: authHeaders() }).then((r) => (r.ok ? r.json() : null)),
+-      ]);
+-      if (energyRes.status === 'fulfilled' && energyRes.value) {
+-        setEnergy(energyRes.value as EnergyData);
+-      }
+-      if (telRes.status === 'fulfilled' && telRes.value) {
+-        setTelemetry(telRes.value as TelemetryStats);
+-      }
+-    } catch {
+-      // best-effort
+-    }
+-  }, []);
+-
+-  useEffect(() => {
+-    fetchData();
+-    const interval = setInterval(fetchData, 3000);
+-    return () => clearInterval(interval);
+-  }, [fetchData]);
+-
+-  // Re-fetch energy/telemetry when savings updates (after a chat message)
+-  useEffect(() => {
+-    if (savings) fetchData();
+-  }, [savings, fetchData]);
+-
+-  const promptK = (savings?.total_prompt_tokens ?? 0) / 1000;
+-  const completionK = (savings?.total_completion_tokens ?? 0) / 1000;
++  const uso = useAppStore((s) => s.savings);
++  const { estado, fallo } = useEstado();
+ 
+   return (
+-    <div
+-      className="flex flex-col h-full overflow-y-auto"
+-      style={{
+-        width: 280,
+-        minWidth: 280,
+-        background: 'var(--color-bg)',
+-        borderLeft: '1px solid var(--color-border)',
+-      }}
++    <aside
++      aria-label="Estado del equipo"
++      className="hidden lg:flex flex-col h-full overflow-y-auto"
++      style={{ width: 260, minWidth: 260, background: 'var(--color-bg)', borderLeft: '1px solid var(--color-border)' }}
+     >
+-      {/* Header */}
+       <div
+         className="flex items-center justify-between px-4 py-3 shrink-0"
+         style={{ borderBottom: '1px solid var(--color-border)' }}
+       >
+-        <span className="text-xs font-semibold tracking-wide uppercase" style={{ color: 'var(--color-text-secondary)' }}>
+-          System
+-        </span>
++        <span className="text-sm font-medium" style={{ color: 'var(--color-text)' }}>Equipo</span>
++        {/* Deja sitio a la campana, que flota en esta esquina */}
+         <button
+           onClick={toggleSystemPanel}
+-          className="p-1 rounded-md transition-colors cursor-pointer"
+-          style={{ color: 'var(--color-text-tertiary)' }}
+-          title="Close panel"
++          className="p-1 rounded-md cursor-pointer"
++          style={{ color: 'var(--color-text-secondary)' }}
++          title="Cerrar panel"
++          aria-label="Cerrar panel"
+         >
+           <X size={14} />
+         </button>
+       </div>
+-
+-      <div className="flex flex-col gap-4 p-4">
+-        {/* Session Stats */}
+-        <section>
+-          <h4 className="text-[11px] font-medium uppercase tracking-wide mb-2" style={{ color: 'var(--color-text-tertiary)' }}>
+-            Session
+-          </h4>
+-          <div className="grid grid-cols-2 gap-2">
+-            <MiniStat icon={Hash} label="Requests" value={String(savings?.total_calls ?? telemetry?.total_requests ?? 0)} />
+-            <MiniStat icon={Hash} label="Output Tokens" value={formatNumber(savings?.total_completion_tokens ?? telemetry?.total_tokens ?? 0)} />
+-          </div>
+-        </section>
+-
+-        {/* Device */}
+-        <section>
+-          <h4 className="text-[11px] font-medium uppercase tracking-wide mb-2" style={{ color: 'var(--color-text-tertiary)' }}>
+-            Device
+-          </h4>
+-          <div className="grid grid-cols-2 gap-2">
+-            {energy?.cpu_temp_c != null && (
+-              <MiniStat icon={Thermometer} label="CPU Temp" value={String(Math.round(energy.cpu_temp_c))} unit="°C" />
+-            )}
+-            {energy?.gpu_temp_c != null && (
+-              <MiniStat icon={Thermometer} label="GPU Temp" value={String(Math.round(energy.gpu_temp_c))} unit="°C" />
+-            )}
+-            <MiniStat
+-              icon={Zap}
+-              label="Power"
+-              value={(liveEnergy?.power_w ?? energy?.avg_power_w ?? 0).toFixed(1)}
+-              unit="W"
+-            />
+-            <MiniStat
+-              icon={Activity}
+-              label="Energy"
+-              value={(
+-                ((liveEnergy?.energy_j ?? energy?.total_energy_j ?? 0) / 1000)
+-              ).toFixed(1)}
+-              unit="kJ"
+-            />
+-          </div>
+-        </section>
+-
+-
+-        {/* Cost Comparison */}
+-        <section>
+-          <h4 className="text-[11px] font-medium uppercase tracking-wide mb-2" style={{ color: 'var(--color-text-tertiary)' }}>
+-            Cost Comparison
+-          </h4>
+-
+-          {/* Local */}
+-          <div
+-            className="flex items-center gap-2 rounded-lg px-3 py-2 mb-2"
+-            style={{ background: 'var(--color-accent-subtle)', border: '1px solid var(--color-accent)' }}
+-          >
+-            <HardDrive size={14} style={{ color: 'var(--color-accent)' }} />
+-            <div className="flex-1 min-w-0">
+-              <div className="text-xs font-medium truncate" style={{ color: 'var(--color-text)' }}>Local</div>
+-            </div>
+-            <div className="text-sm font-semibold" style={{ color: 'var(--color-success)' }}>
+-              ${(savings?.local_cost ?? 0).toFixed(4)}
+-            </div>
+-          </div>
+-
+-          {/* Cloud providers */}
+-          <div className="flex flex-col gap-1.5">
+-            {CLOUD_PRICING.map((provider) => {
+-              const cost = (promptK * provider.input) / 1000 + (completionK * provider.output) / 1000;
+-              const saved = cost - (savings?.local_cost ?? 0);
+-              return (
+-                <div
+-                  key={provider.name}
+-                  className="flex items-center gap-2 rounded-lg px-3 py-2"
+-                  style={{
+-                    background: provider.primary ? 'var(--color-bg-secondary)' : 'var(--color-bg-secondary)',
+-                    border: provider.primary ? '1px solid var(--color-border-accent, var(--color-accent))' : '1px solid transparent',
+-                  }}
+-                >
+-                  <Cloud size={14} style={{ color: 'var(--color-text-tertiary)' }} />
+-                  <div className="flex-1 min-w-0">
+-                    <div
+-                      className="text-xs truncate"
+-                      style={{
+-                        color: provider.primary ? 'var(--color-text)' : 'var(--color-text-secondary)',
+-                        fontWeight: provider.primary ? 500 : 400,
+-                      }}
+-                    >
+-                      {provider.name}
+-                    </div>
+-                  </div>
+-                  <div className="text-right shrink-0">
+-                    <div className="text-xs font-mono" style={{ color: 'var(--color-text)' }}>
+-                      ${cost.toFixed(4)}
+-                    </div>
+-                    {saved > 0.0001 && (
+-                      <div className="text-[9px] flex items-center gap-0.5 justify-end" style={{ color: 'var(--color-success)' }}>
+-                        <TrendingDown size={8} />
+-                        ${saved.toFixed(4)}
+-                      </div>
+-                    )}
+-                  </div>
+-                </div>
+-              );
+-            })}
+-          </div>
+-
+-
+-        </section>
+-
+-        {/* Leaderboard / Share */}
+-        <section>
+-          <h4
+-            className="text-[11px] font-medium uppercase tracking-wide mb-2"
+-            style={{ color: 'var(--color-text-tertiary)' }}
+-          >
+-            Leaderboard
+-          </h4>
+-
+-          <button
+-            onClick={() => setOptInModalOpen(true)}
+-            className="w-full flex items-center gap-2 rounded-lg px-3 py-2.5 transition-colors cursor-pointer"
+-            style={{
+-              background: optInEnabled
+-                ? 'var(--color-accent-subtle)'
+-                : 'var(--color-bg-secondary)',
+-              border: optInEnabled
+-                ? '1px solid var(--color-accent)'
+-                : '1px solid var(--color-border)',
+-            }}
+-          >
+-            <Trophy
+-              size={14}
+-              style={{
+-                color: optInEnabled ? 'var(--color-accent)' : 'var(--color-text-tertiary)',
+-              }}
+-            />
+-            <span
+-              className="text-xs flex-1 text-left"
+-              style={{
+-                color: optInEnabled ? 'var(--color-accent)' : 'var(--color-text-secondary)',
+-              }}
+-            >
+-              {optInEnabled ? 'Sharing Savings' : 'Share Your Savings'}
+-            </span>
+-            <span
+-              className="text-[9px] px-1.5 py-0.5 rounded-full"
+-              style={{
+-                background: optInEnabled ? 'var(--color-accent)' : 'var(--color-bg-tertiary, var(--color-bg-secondary))',
+-                color: optInEnabled ? 'white' : 'var(--color-text-tertiary)',
+-              }}
+-            >
+-              {optInEnabled ? 'ON' : 'OFF'}
+-            </span>
+-          </button>
+-
+-          <a
+-            href="https://open-jarvis.github.io/OpenJarvis/leaderboard"
+-            target="_blank"
+-            rel="noopener noreferrer"
+-            className="flex items-center gap-1.5 mt-1.5 px-3 py-1.5 text-[11px] rounded-lg transition-colors"
+-            style={{ color: 'var(--color-text-tertiary)' }}
+-            onMouseEnter={(e) => (e.currentTarget.style.color = 'var(--color-accent)')}
+-            onMouseLeave={(e) => (e.currentTarget.style.color = 'var(--color-text-tertiary)')}
+-          >
+-            <ExternalLink size={10} />
+-            View Leaderboard
+-          </a>
+-        </section>
++      <div className="flex flex-col gap-6 p-4">
++        {fallo && <p className="text-xs" style={{ color: 'var(--color-error)' }}>Sin datos: el servidor no responde</p>}
++        {estado && (
++          <>
++            <Medidas estado={estado} />
++            <Bloque titulo="Modelo en memoria"><Modelos estado={estado} /></Bloque>
++          </>
++        )}
++        {uso && (
++          <Bloque titulo="Desde que arrancó el servidor">
++            <p className="text-xs" style={{ color: 'var(--color-text-secondary)' }}>
++              {uso.total_calls.toLocaleString('es-ES')} respuestas · {uso.total_tokens.toLocaleString('es-ES')} tokens
++            </p>
++          </Bloque>
++        )}
+       </div>
+-    </div>
++    </aside>
+   );
+ }
+ 
+-function MiniStat({
+-  icon: Icon,
+-  label,
+-  value,
+-  unit,
+-}: {
+-  icon: typeof Zap;
+-  label: string;
+-  value: string;
+-  unit?: string;
+-}) {
++function Bloque({ titulo, children }: { titulo: string; children: ReactNode }) {
+   return (
+-    <div
+-      className="rounded-lg px-2.5 py-2"
+-      style={{ background: 'var(--color-bg-secondary)', border: '1px solid var(--color-border)' }}
+-    >
+-      <div className="flex items-center gap-1 mb-0.5">
+-        <Icon size={10} style={{ color: 'var(--color-accent)' }} />
+-        <span className="text-[10px]" style={{ color: 'var(--color-text-tertiary)' }}>
+-          {label}
+-        </span>
+-      </div>
+-      <div className="text-sm font-semibold" style={{ color: 'var(--color-text)' }}>
+-        {value}
+-        {unit && (
+-          <span className="text-[10px] font-normal ml-0.5" style={{ color: 'var(--color-text-tertiary)' }}>
+-            {unit}
+-          </span>
+-        )}
+-      </div>
+-    </div>
++    <section>
++      <h3 className="text-xs font-medium mb-2" style={{ color: 'var(--color-text)' }}>{titulo}</h3>
++      {children}
++    </section>
+   );
+ }
+-
+-function formatNumber(n: number): string {
+-  if (n >= 1_000_000) return (n / 1_000_000).toFixed(1) + 'M';
+-  if (n >= 1_000) return (n / 1_000).toFixed(1) + 'K';
+-  return String(n);
+-}
+diff --git a/frontend/src/components/Chat/ToolCallCard.tsx b/frontend/src/components/Chat/ToolCallCard.tsx
+index 0341967..07d780b 100644
+--- a/frontend/src/components/Chat/ToolCallCard.tsx
++++ b/frontend/src/components/Chat/ToolCallCard.tsx
+@@ -110,7 +110,7 @@ export function ToolCallCard({ toolCall }: Props) {
+                   marginBottom: 3,
+                 }}
+               >
+-                args
++                datos
+               </div>
+               <pre
+                 className="p-1.5 rounded overflow-auto"
+@@ -139,7 +139,7 @@ export function ToolCallCard({ toolCall }: Props) {
+                   marginBottom: 3,
+                 }}
+               >
+-                result
++                resultado
+               </div>
+               <pre
+                 className="p-1.5 rounded overflow-auto"
+diff --git a/frontend/src/components/Chat/XRayFooter.tsx b/frontend/src/components/Chat/XRayFooter.tsx
+index 08fb346..cee9da4 100644
+--- a/frontend/src/components/Chat/XRayFooter.tsx
++++ b/frontend/src/components/Chat/XRayFooter.tsx
+@@ -20,7 +20,7 @@ export function XRayFooter({ usage, telemetry, isResearch = false }: Props) {
+   // produced the answer) and label the response with the mode instead.
+   const parts: string[] = [];
+   if (isResearch) {
+-    parts.push('Deep Research');
++    parts.push('Investigación a fondo');
+   } else {
+     if (telemetry?.engine) parts.push(telemetry.engine);
+     if (telemetry?.model_id) parts.push(telemetry.model_id);
+@@ -28,8 +28,8 @@ export function XRayFooter({ usage, telemetry, isResearch = false }: Props) {
+   if (telemetry?.complexity_tier) parts.push(telemetry.complexity_tier);
+   if (telemetry?.total_ms) parts.push(formatMs(telemetry.total_ms));
+   if (usage && (usage.prompt_tokens || usage.completion_tokens)) {
+-    parts.push(`${usage.prompt_tokens} input tokens`);
+-    parts.push(`${usage.completion_tokens} output tokens`);
++    parts.push(`${usage.prompt_tokens} tokens leídos`);
++    parts.push(`${usage.completion_tokens} tokens escritos`);
+   }
+ 
+   if (parts.length === 0 && !usage?.total_tokens) return null;
+@@ -40,10 +40,10 @@ export function XRayFooter({ usage, telemetry, isResearch = false }: Props) {
+   // Build expanded rows
+   const rows: Array<{ label: string; value: string; color?: string }> = [];
+   if (isResearch) {
+-    rows.push({ label: 'Mode', value: 'Deep Research' });
++    rows.push({ label: 'Modo', value: 'Investigación a fondo' });
+   } else if (telemetry?.engine) {
+     const modelDetail = telemetry.model_id || '';
+-    rows.push({ label: 'Engine', value: `${telemetry.engine}${modelDetail ? ` (${modelDetail})` : ''}` });
++    rows.push({ label: 'Motor', value: `${telemetry.engine}${modelDetail ? ` (${modelDetail})` : ''}` });
+   }
+   if (usage) {
+     const tokenParts = [`${usage.completion_tokens} generated`, `${usage.prompt_tokens} prompt`];
+@@ -62,21 +62,21 @@ export function XRayFooter({ usage, telemetry, isResearch = false }: Props) {
+   }
+   if (telemetry?.complexity_tier) {
+     rows.push({
+-      label: 'Complexity',
++      label: 'Complejidad',
+       value: `${telemetry.complexity_tier} (${telemetry.complexity_score?.toFixed(2)})`,
+     });
+   }
+   if (telemetry?.suggested_max_tokens) {
+-    rows.push({ label: 'Token budget', value: `${telemetry.suggested_max_tokens}` });
++    rows.push({ label: 'Límite de tokens', value: `${telemetry.suggested_max_tokens}` });
+   }
+   if (telemetry?.tokens_per_sec) {
+-    rows.push({ label: 'Speed', value: `${Math.round(telemetry.tokens_per_sec)} tok/s` });
++    rows.push({ label: 'Velocidad', value: `${Math.round(telemetry.tokens_per_sec)} tok/s` });
+   }
+   if (telemetry?.ttft_ms != null || telemetry?.total_ms != null) {
+     const latencyParts: string[] = [];
+     if (telemetry.ttft_ms != null) latencyParts.push(`TTFT ${formatMs(telemetry.ttft_ms)}`);
+     if (telemetry.total_ms != null) latencyParts.push(`Total ${formatMs(telemetry.total_ms)}`);
+-    rows.push({ label: 'Latency', value: latencyParts.join(' \u00B7 ') });
++    rows.push({ label: 'Tiempo', value: latencyParts.join(' \u00B7 ') });
+   }
+ 
+   return (
+diff --git a/frontend/src/components/CommandPalette.tsx b/frontend/src/components/CommandPalette.tsx
+index 1b06804..f5d0c43 100644
+--- a/frontend/src/components/CommandPalette.tsx
++++ b/frontend/src/components/CommandPalette.tsx
+@@ -160,12 +160,12 @@ export function CommandPalette() {
+     if (modelId !== previousModel) {
+       const { setModelLoading, addLogEntry } = useAppStore.getState();
+       setModelLoading(true);
+-      addLogEntry({ timestamp: Date.now(), level: 'info', category: 'model', message: `Switching to ${modelId}...` });
++      addLogEntry({ timestamp: Date.now(), level: 'info', category: 'model', message: `Cambiando a ${modelId}…` });
+       try {
+         await preloadModel(modelId, owner);
+         addLogEntry({ timestamp: Date.now(), level: 'info', category: 'model', message: `${modelId} loaded` });
+       } catch (e: any) {
+-        addLogEntry({ timestamp: Date.now(), level: 'error', category: 'model', message: `Failed to load ${modelId}: ${e.message}` });
++        addLogEntry({ timestamp: Date.now(), level: 'error', category: 'model', message: `No se ha podido cargar ${modelId}: ${e.message}` });
+       } finally {
+         setModelLoading(false);
+       }
+@@ -187,15 +187,15 @@ export function CommandPalette() {
+       setPullSuccess(modelId);
+       useAppStore.getState().addLogEntry({
+         timestamp: Date.now(), level: 'info', category: 'model',
+-        message: `Downloaded ${modelId}`,
++        message: `Descargado ${modelId}`,
+       });
+       await refreshModels();
+       setSelectedModel(modelId);
+     } catch (e: any) {
+-      setPullError(e.message || 'Download failed');
++      setPullError(e.message || 'La descarga ha fallado');
+       useAppStore.getState().addLogEntry({
+         timestamp: Date.now(), level: 'error', category: 'model',
+-        message: `Download failed for ${modelId}: ${e.message}`,
++        message: `No se ha podido descargar ${modelId}: ${e.message}`,
+       });
+     } finally {
+       setPulling(null);
+@@ -208,7 +208,7 @@ export function CommandPalette() {
+       await deleteModel(modelId);
+       useAppStore.getState().addLogEntry({
+         timestamp: Date.now(), level: 'info', category: 'model',
+-        message: `Deleted ${modelId}`,
++        message: `Borrado ${modelId}`,
+       });
+       await refreshModels();
+       if (selectedModel === modelId) {
+@@ -270,9 +270,9 @@ export function CommandPalette() {
+   };
+ 
+   const TAB_LABELS: Record<Tab, string> = {
+-    installed: `Installed Models (${models.length})`,
+-    catalogue: 'Download',
+-    cloud: 'Cloud Models',
++    installed: `Instalados (${models.length})`,
++    catalogue: 'Descargar',
++    cloud: 'En la nube',
+   };
+ 
+   return (
+@@ -322,7 +322,7 @@ export function CommandPalette() {
+               value={query}
+               onChange={(e) => setQuery(e.target.value)}
+               onKeyDown={handleKeyDown}
+-              placeholder={tab === 'installed' ? 'Search installed models...' : 'Search models to download...'}
++              placeholder={tab === 'installed' ? 'Buscar entre los instalados' : 'Buscar modelos para descargar'}
+               className="flex-1 bg-transparent outline-none text-sm"
+               style={{ color: 'var(--color-text)' }}
+             />
+@@ -344,7 +344,7 @@ export function CommandPalette() {
+         )}
+         {pullSuccess && (
+           <div className="px-4 py-2 text-xs flex items-center gap-1.5" style={{ color: 'var(--color-success)', background: 'color-mix(in srgb, var(--color-success) 5%, transparent)' }}>
+-            <Check size={12} /> Downloaded {pullSuccess} successfully
++            <Check size={12} /> Descargados {pullSuccess} successfully
+           </div>
+         )}
+         {tab === 'cloud' && cloudKeyError && (
+@@ -359,8 +359,8 @@ export function CommandPalette() {
+             filtered.length === 0 ? (
+               <div className="px-4 py-6 text-center text-sm" style={{ color: 'var(--color-text-tertiary)' }}>
+                 {models.length === 0
+-                  ? 'No models available — switch to "Download" to get started'
+-                  : 'No matching models'}
++                  ? 'No models available — switch to "Descargar" to get started'
++                  : 'Ninguno coincide'}
+               </div>
+             ) : (
+               (filtered as typeof models).map((model, idx) => {
+@@ -391,7 +391,7 @@ export function CommandPalette() {
+                       </div>
+                       {isActive && (
+                         <span className="text-[10px] px-2 py-0.5 rounded-full" style={{ background: 'var(--color-accent-subtle)', color: 'var(--color-accent)' }}>
+-                          Active
++                          En uso
+                         </span>
+                       )}
+                     </button>
+@@ -401,7 +401,7 @@ export function CommandPalette() {
+                         disabled={isDeleting}
+                         className="p-1 rounded transition-colors cursor-pointer"
+                         style={{ color: 'var(--color-text-tertiary)', opacity: 0 }}
+-                        title="Delete model"
++                        title="Borrar modelo"
+                         onMouseEnter={(e) => { e.currentTarget.style.opacity = '1'; e.currentTarget.style.color = 'var(--color-error)'; }}
+                         onMouseLeave={(e) => { e.currentTarget.style.opacity = '0'; e.currentTarget.style.color = 'var(--color-text-tertiary)'; }}
+                       >
+@@ -434,15 +434,15 @@ export function CommandPalette() {
+                         opacity: (isPulling || (pulling && !isPulling)) ? 0.5 : 1,
+                       }}
+                     >
+-                      {isPulling ? <><Loader2 size={12} className="animate-spin" /> Downloading...</> :
+-                       justInstalled ? <><Check size={12} /> Installed</> :
+-                       <><Download size={12} /> Download</>}
++                      {isPulling ? <><Loader2 size={12} className="animate-spin" /> Descargando…</> :
++                       justInstalled ? <><Check size={12} /> Instalado</> :
++                       <><Download size={12} /> Descargar</>}
+                     </button>
+                   </div>
+                 );
+               })}
+               <div className="px-4 py-3 mt-1" style={{ borderTop: '1px solid var(--color-border)' }}>
+-                <div className="text-[11px] mb-2" style={{ color: 'var(--color-text-tertiary)' }}>Or enter any Ollama model name:</div>
++                <div className="text-[11px] mb-2" style={{ color: 'var(--color-text-tertiary)' }}>O escribe el nombre de un modelo de Ollama:</div>
+                 <div className="flex gap-2">
+                   <input
+                     type="text" value={customModel}
+@@ -457,7 +457,7 @@ export function CommandPalette() {
+                     className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer"
+                     style={{ background: 'var(--color-accent)', color: 'var(--color-on-accent)', opacity: (!customModel.trim() || pulling) ? 0.5 : 1 }}
+                   >
+-                    <Download size={12} /> Pull
++                    <Download size={12} /> Descargar
+                   </button>
+                 </div>
+               </div>
+@@ -468,7 +468,7 @@ export function CommandPalette() {
+               <div className="text-[11px] mb-3" style={{ color: 'var(--color-text-tertiary)' }}>
+                 {desktopKeyStorage
+                   ? 'Add your API keys to use cloud models. Keys are stored in secure desktop storage.'
+-                  : 'Configure cloud provider keys in the server environment to use cloud models.'}
++                  : 'JARVIS trabaja en local. Para usar modelos en la nube habría que configurar sus claves en el servidor.'}
+               </div>
+ 
+               {CLOUD_PROVIDERS.map((provider) => {
+@@ -485,7 +485,7 @@ export function CommandPalette() {
+                       <span className="text-xs font-medium" style={{ color: 'var(--color-text)' }}>{provider.name}</span>
+                       {hasKey && (
+                         <span className="text-[10px] px-1.5 py-0.5 rounded-full" style={{ background: 'color-mix(in srgb, var(--color-success) 10%, transparent)', color: 'var(--color-success)' }}>
+-                          Connected
++                          Conectado
+                         </span>
+                       )}
+                     </div>
+@@ -518,7 +518,7 @@ export function CommandPalette() {
+                           className="px-2 py-1 rounded-lg text-[10px] cursor-pointer"
+                           style={{ color: 'var(--color-error)', border: '1px solid var(--color-error)', opacity: isSaving ? 0.5 : 1 }}
+                         >
+-                          {isSaving ? 'Saving' : 'Remove'}
++                          {isSaving ? 'Saving' : 'Quitar'}
+                         </button>
+                       )}
+                     </div>
+@@ -548,7 +548,7 @@ export function CommandPalette() {
+                               </div>
+                               {isActive && (
+                                 <span className="text-[9px] px-1.5 py-0.5 rounded-full shrink-0" style={{ background: 'var(--color-accent-subtle)', color: 'var(--color-accent)' }}>
+-                                  Active
++                                  En uso
+                                 </span>
+                               )}
+                             </button>
+@@ -570,12 +570,12 @@ export function CommandPalette() {
+         >
+           {tab === 'installed' ? (
+             <>
+-              <span><kbd className="font-mono">↑↓</kbd> Navigate</span>
+-              <span><kbd className="font-mono">Enter</kbd> Select</span>
+-              <span><kbd className="font-mono">Esc</kbd> Close</span>
++              <span><kbd className="font-mono">↑↓</kbd> Moverse</span>
++              <span><kbd className="font-mono">Enter</kbd> Elegir</span>
++              <span><kbd className="font-mono">Esc</kbd> Cerrar</span>
+             </>
+           ) : tab === 'catalogue' ? (
+-            <span>Models are downloaded from the Ollama registry</span>
++            <span>Se descargan del registro de Ollama</span>
+           ) : (
+             <span>API keys are stored locally and never sent to OpenJarvis servers</span>
+           )}
+diff --git a/frontend/src/components/Jarvis/Medidas.tsx b/frontend/src/components/Jarvis/Medidas.tsx
+new file mode 100644
+index 0000000..598be44
+--- /dev/null
++++ b/frontend/src/components/Jarvis/Medidas.tsx
+@@ -0,0 +1,77 @@
++import { duracion, gb, type Estado } from '../../lib/jarvis';
++import { Medidor } from './Medidor';
++
++/** CPU, RAM, gráfica y VRAM. La comparten el panel del chat y la página Equipo. */
++export function Medidas({ estado }: { estado: Estado }) {
++  return (
++    <div className="flex flex-col gap-4">
++      <Medidor
++        nombre="CPU"
++        porcentaje={estado.cpu.uso}
++        detalle={estado.cpu.nucleos ? `${estado.cpu.nucleos} núcleos, ${estado.cpu.hilos} hilos` : undefined}
++      />
++      <Medidor
++        nombre="RAM"
++        porcentaje={estado.ram.porcentaje}
++        detalle={`${gb(estado.ram.disponible)} disponibles de ${gb(estado.ram.total)}`}
++      />
++      {estado.gpus.map((g, i) => (
++        <div key={i} className="flex flex-col gap-4">
++          <Medidor nombre="Gráfica" porcentaje={g.uso} detalle={`${g.nombre} · ${g.temperatura} °C`} />
++          <Medidor
++            nombre="VRAM"
++            porcentaje={(100 * g.vram_usada) / g.vram_total}
++            detalle={`${gb(g.vram_usada)} de ${gb(g.vram_total)}`}
++          />
++        </div>
++      ))}
++      {estado.gpus.length === 0 && (
++        <p className="text-xs" style={{ color: 'var(--color-text-secondary)' }}>Gráfica: sin datos</p>
++      )}
++    </div>
++  );
++}
++
++export function Modelos({ estado }: { estado: Estado }) {
++  const apagado = { color: 'var(--color-text-secondary)' };
++  if (estado.pausa.activa) {
++    return <p className="text-xs" style={{ color: 'var(--color-warning)' }}>En pausa: {estado.pausa.motivo}</p>;
++  }
++  if (estado.modelos === null) {
++    return <p className="text-xs" style={{ color: 'var(--color-error)' }}>Ollama no responde</p>;
++  }
++  if (estado.modelos.length === 0) {
++    return <p className="text-xs" style={apagado}>Ninguno cargado. Se carga al escribir el primer mensaje.</p>;
++  }
++  return (
++    <ul className="flex flex-col gap-2">
++      {estado.modelos.map((m) => (
++        <li key={m.nombre} className="text-xs">
++          <div style={{ color: 'var(--color-text)' }}>{m.nombre}</div>
++          <div style={apagado}>
++            {gb(m.memoria)}
++            {m.memoria > 0 && ` · ${Math.round((100 * m.en_gpu) / m.memoria)} % en la gráfica`}
++          </div>
++        </li>
++      ))}
++    </ul>
++  );
++}
++
++export function Discos({ estado }: { estado: Estado }) {
++  return (
++    <div className="flex flex-col gap-4">
++      {estado.discos.map((d) => (
++        <Medidor
++          key={d.unidad}
++          nombre={`Disco ${d.unidad}`}
++          porcentaje={d.porcentaje}
++          detalle={`${gb(d.libre)} libres de ${gb(d.total)}`}
++        />
++      ))}
++      <p className="text-xs" style={{ color: 'var(--color-text-secondary)' }}>
++        Encendido desde hace {duracion(estado.encendido_s)}
++      </p>
++    </div>
++  );
++}
+diff --git a/frontend/src/components/Jarvis/Medidor.tsx b/frontend/src/components/Jarvis/Medidor.tsx
+new file mode 100644
+index 0000000..3e91f43
+--- /dev/null
++++ b/frontend/src/components/Jarvis/Medidor.tsx
+@@ -0,0 +1,27 @@
++/** Barra con etiqueta, porcentaje y detalle. Cambia de color al acercarse al límite. */
++export function Medidor({ nombre, porcentaje, detalle }: { nombre: string; porcentaje: number; detalle?: string }) {
++  const p = Math.max(0, Math.min(100, porcentaje));
++  const color = p >= 95 ? 'var(--color-error)' : p >= 85 ? 'var(--color-warning)' : 'var(--color-accent)';
++  return (
++    <div>
++      <div className="flex items-baseline justify-between mb-1 text-xs">
++        <span style={{ color: 'var(--color-text-secondary)' }}>{nombre}</span>
++        <span style={{ color: 'var(--color-text)', fontFamily: 'var(--font-hud)' }}>{Math.round(p)} %</span>
++      </div>
++      <div
++        role="progressbar"
++        aria-label={nombre}
++        aria-valuenow={Math.round(p)}
++        aria-valuemin={0}
++        aria-valuemax={100}
++        className="h-1.5 rounded-full overflow-hidden"
++        style={{ background: 'var(--color-bg-tertiary)' }}
++      >
++        <div className="h-full rounded-full transition-all duration-500" style={{ width: `${p}%`, background: color }} />
++      </div>
++      {detalle && (
++        <div className="mt-1 text-[11px]" style={{ color: 'var(--color-text-secondary)' }}>{detalle}</div>
++      )}
++    </div>
++  );
++}
+diff --git a/frontend/src/components/Jarvis/Pagina.tsx b/frontend/src/components/Jarvis/Pagina.tsx
+new file mode 100644
+index 0000000..066667f
+--- /dev/null
++++ b/frontend/src/components/Jarvis/Pagina.tsx
+@@ -0,0 +1,31 @@
++import type { ReactNode } from 'react';
++
++export function Pagina({ titulo, texto, children }: { titulo: string; texto: string; children: ReactNode }) {
++  return (
++    <div className="flex-1 overflow-y-auto px-6 py-10">
++      <div className="max-w-4xl mx-auto">
++        <header className="mb-6">
++          <h1 className="text-lg font-semibold" style={{ color: 'var(--color-text)' }}>{titulo}</h1>
++          <p className="text-sm mt-2 max-w-2xl" style={{ color: 'var(--color-text-secondary)' }}>{texto}</p>
++        </header>
++        {children}
++      </div>
++    </div>
++  );
++}
++
++export function Tarjeta({ titulo, children }: { titulo: string; children: ReactNode }) {
++  return (
++    <section
++      className="rounded-xl p-5"
++      style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)' }}
++    >
++      <h2 className="text-sm font-medium mb-4" style={{ color: 'var(--color-text)' }}>{titulo}</h2>
++      {children}
++    </section>
++  );
++}
++
++export function Aviso({ children }: { children: ReactNode }) {
++  return <p role="alert" className="text-sm mb-4" style={{ color: 'var(--color-error)' }}>{children}</p>;
++}
+diff --git a/frontend/src/components/Layout.tsx b/frontend/src/components/Layout.tsx
+index 073af28..50c3de8 100644
+--- a/frontend/src/components/Layout.tsx
++++ b/frontend/src/components/Layout.tsx
+@@ -44,13 +44,13 @@ export function Layout() {
+             className="w-1.5 h-1.5 rounded-full shrink-0"
+             style={{ background: 'var(--color-error)' }}
+           />
+-          <span>Cannot reach OpenJarvis backend</span>
++          <span>JARVIS no responde. ¿Está arrancado el servidor?</span>
+           <button
+             onClick={() => navigate('/settings')}
+             className="text-sm underline cursor-pointer ml-auto shrink-0"
+             style={{ color: 'var(--color-accent)' }}
+           >
+-            Change URL
++            Cambiar dirección
+           </button>
+         </div>
+       )}
+@@ -64,7 +64,7 @@ export function Layout() {
+           />
+         )}
+         <main className="flex-1 flex flex-col min-w-0 h-full relative overflow-hidden" style={{ background: 'transparent' }}>
+-          <div className="flex-1 flex flex-col min-w-0 min-h-0 relative z-[2]">
++          <div className="flex-1 flex flex-col min-w-0 min-h-0 relative z-[2] pt-11 md:pt-0">
+             <Outlet />
+           </div>
+         </main>
+diff --git a/frontend/src/components/Sidebar/ConversationList.tsx b/frontend/src/components/Sidebar/ConversationList.tsx
+index 515527f..9be743c 100644
+--- a/frontend/src/components/Sidebar/ConversationList.tsx
++++ b/frontend/src/components/Sidebar/ConversationList.tsx
+@@ -9,13 +9,13 @@ interface Props {
+ function formatRelativeTime(timestamp: number): string {
+   const diff = Date.now() - timestamp;
+   const minutes = Math.floor(diff / 60000);
+-  if (minutes < 1) return 'Just now';
+-  if (minutes < 60) return `${minutes}m ago`;
++  if (minutes < 1) return 'Ahora mismo';
++  if (minutes < 60) return `hace ${minutes} min`;
+   const hours = Math.floor(minutes / 60);
+-  if (hours < 24) return `${hours}h ago`;
++  if (hours < 24) return `hace ${hours} h`;
+   const days = Math.floor(hours / 24);
+-  if (days < 7) return `${days}d ago`;
+-  return new Date(timestamp).toLocaleDateString();
++  if (days < 7) return `hace ${days} d`;
++  return new Date(timestamp).toLocaleDateString('es-ES');
+ }
+ 
+ export function ConversationList({ searchQuery }: Props) {
+@@ -37,7 +37,7 @@ export function ConversationList({ searchQuery }: Props) {
+   if (filtered.length === 0) {
+     return (
+       <div className="px-3 py-8 text-center text-xs" style={{ color: 'var(--color-text-tertiary)' }}>
+-        {searchQuery ? 'No matching chats' : 'No conversations yet'}
++        {searchQuery ? 'Ninguna coincide' : 'Todavía no hay conversaciones'}
+       </div>
+     );
+   }
+@@ -95,8 +95,8 @@ export function ConversationList({ searchQuery }: Props) {
+               onMouseLeave={(e) => (e.currentTarget.style.color = 'var(--color-text-tertiary)')}
+               title={
+                 isStreaming
+-                  ? 'Stop generating before deleting this conversation'
+-                  : 'Delete conversation'
++                  ? 'Para la respuesta antes de borrar esta conversación'
++                  : 'Borrar conversación'
+               }
+             >
+               <Trash2 size={14} />
+diff --git a/frontend/src/components/Sidebar/Sidebar.tsx b/frontend/src/components/Sidebar/Sidebar.tsx
+index a4a5b67..3502e90 100644
+--- a/frontend/src/components/Sidebar/Sidebar.tsx
++++ b/frontend/src/components/Sidebar/Sidebar.tsx
+@@ -3,24 +3,27 @@ import { useNavigate, useLocation } from 'react-router';
+ import {
+   MessageSquare,
+   Plus,
+-  BarChart3,
++  Brain,
++  Gauge,
+   Settings,
+   Search,
+   PanelLeftClose,
+   PanelLeft,
+   Cpu,
+-  Rocket,
+   Bot,
+   Sun,
+   Moon,
+   Monitor,
+   Loader2,
+   ScrollText,
++  ShieldCheck,
+   Database,
+ } from 'lucide-react';
+ import { ConversationList } from './ConversationList';
+ import { useAppStore } from '../../lib/store';
+ 
++const TEMAS = { light: 'claro', dark: 'oscuro', system: 'del sistema' } as const;
++
+ export function Sidebar() {
+   const navigate = useNavigate();
+   const location = useLocation();
+@@ -54,12 +57,13 @@ export function Sidebar() {
+ 
+   const navItems = [
+     { path: '/', icon: MessageSquare, label: 'Chat' },
+-    { path: '/dashboard', icon: BarChart3, label: 'Dashboard' },
+-    { path: '/data-sources', icon: Database, label: 'Data Sources' },
+-    { path: '/agents', icon: Bot, label: 'Agents' },
+-    { path: '/logs', icon: ScrollText, label: 'Logs' },
+-    { path: '/settings', icon: Settings, label: 'Settings' },
+-    { path: '/get-started', icon: Rocket, label: 'Get Started' },
++    { path: '/equipo', icon: Gauge, label: 'Equipo' },
++    { path: '/memoria', icon: Brain, label: 'Memoria' },
++    { path: '/agents', icon: Bot, label: 'Agentes' },
++    { path: '/actividad', icon: ShieldCheck, label: 'Actividad' },
++    { path: '/data-sources', icon: Database, label: 'Conexiones' },
++    { path: '/logs', icon: ScrollText, label: 'Registros' },
++    { path: '/settings', icon: Settings, label: 'Ajustes' },
+   ];
+ 
+   return (
+@@ -102,6 +106,12 @@ export function Sidebar() {
+             >
+               <PanelLeftClose size={18} />
+             </button>
++            <span
++              className="flex-1 px-1 text-base font-semibold"
++              style={{ color: 'var(--color-text)', fontFamily: 'var(--font-display)', letterSpacing: '0.12em' }}
++            >
++              JARVIS
++            </span>
+             <div className="flex items-center gap-1">
+               <button
+                 onClick={() => updateSettings({ theme: nextTheme })}
+@@ -109,7 +119,7 @@ export function Sidebar() {
+                 style={{ color: 'var(--color-text-secondary)' }}
+                 onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--color-bg-tertiary)')}
+                 onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
+-                title={`Theme: ${settings.theme} (click for ${nextTheme})`}
++                title={`Tema ${TEMAS[settings.theme]} (cambiar a ${TEMAS[nextTheme]})`}
+               >
+                 <ThemeIcon size={16} />
+               </button>
+@@ -119,7 +129,7 @@ export function Sidebar() {
+                 style={{ color: 'var(--color-text-secondary)' }}
+                 onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--color-bg-tertiary)')}
+                 onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
+-                title="New chat"
++                title="Conversación nueva"
+               >
+                 <Plus size={18} />
+               </button>
+@@ -149,12 +159,12 @@ export function Sidebar() {
+                 style={{ color: deepResearch ? 'var(--color-accent)' : 'var(--color-text)' }}
+               >
+                 {deepResearch
+-                  ? 'Deep Research'
+-                  : selectedModel || serverInfo?.model || 'Select model'}
++                  ? 'Investigación a fondo'
++                  : selectedModel || serverInfo?.model || 'Elegir modelo'}
+               </span>
+               {modelLoading && (
+                 <span className="text-[10px] block text-left" style={{ color: 'var(--color-accent)' }}>
+-                  Loading model...
++                  Cargando modelo…
+                 </span>
+               )}
+             </div>
+@@ -163,7 +173,7 @@ export function Sidebar() {
+                 className="text-[10px] px-1.5 py-0.5 rounded font-mono"
+                 style={{ background: 'var(--color-bg-tertiary)', color: 'var(--color-text-tertiary)' }}
+               >
+-                ⌘K
++                Ctrl+K
+               </kbd>
+             )}
+           </button>
+@@ -177,7 +187,7 @@ export function Sidebar() {
+               <Search size={14} style={{ color: 'var(--color-text-tertiary)' }} />
+               <input
+                 type="text"
+-                placeholder="Search chats..."
++                placeholder="Buscar conversaciones"
+                 value={searchQuery}
+                 onChange={(e) => setSearchQuery(e.target.value)}
+                 className="flex-1 bg-transparent outline-none text-sm"
+@@ -198,7 +208,10 @@ export function Sidebar() {
+               return (
+                 <button
+                   key={item.path}
+-                  onClick={() => navigate(item.path)}
++                  onClick={() => {
++                    navigate(item.path);
++                    if (window.innerWidth < 768) toggleSidebar();
++                  }}
+                   className="relative flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors w-full text-left cursor-pointer"
+                   style={{
+                     background: isActive ? 'var(--color-accent-subtle)' : 'transparent',
+diff --git a/frontend/src/lib/jarvis.ts b/frontend/src/lib/jarvis.ts
+new file mode 100644
+index 0000000..5a297cc
+--- /dev/null
++++ b/frontend/src/lib/jarvis.ts
+@@ -0,0 +1,77 @@
++// Datos propios de JARVIS (/v1/jarvis, servidos por jarvis_ext/web.py).
++import { useEffect, useState } from 'react';
++import { apiFetch } from './api';
++
++export interface Estado {
++  momento: number;
++  cpu: { uso: number; nucleos: number | null; hilos: number | null };
++  ram: { usada: number; disponible: number; total: number; porcentaje: number };
++  gpus: { nombre: string; uso: number; vram_usada: number; vram_total: number; temperatura: number }[];
++  discos: { unidad: string; libre: number; total: number; porcentaje: number }[];
++  encendido_s: number;
++  /** null: Ollama no responde. Lista vacía: ningún modelo cargado. */
++  modelos: { nombre: string; memoria: number; en_gpu: number }[] | null;
++  pausa: { activa: boolean; motivo: string };
++}
++
++export interface Recuerdo {
++  id: string;
++  texto: string;
++  origen: string;
++  creado: number;
++  en_uso: boolean;
++}
++
++export interface Actividad {
++  eventos: { momento: number; herramienta: string; decision: string; argumentos: string }[];
++  integro: boolean;
++}
++
++async function pedir<T>(ruta: string, init?: RequestInit): Promise<T> {
++  const r = await apiFetch(`/v1/jarvis${ruta}`, init);
++  if (!r.ok) throw new Error(`Error ${r.status}`);
++  return r.json() as Promise<T>;
++}
++
++export const leerRecuerdos = () => pedir<{ recuerdos: Recuerdo[] }>('/recuerdos').then((d) => d.recuerdos);
++export const borrarRecuerdo = (id: string) => pedir(`/recuerdos/${encodeURIComponent(id)}`, { method: 'DELETE' });
++export const leerActividad = (cuantas = 100) => pedir<Actividad>(`/auditoria?cuantas=${cuantas}`);
++
++/** Estado del equipo, cada `cadaMs`. Si el servidor deja de responder da null: nada de cifras viejas. */
++export function useEstado(cadaMs = 3000): { estado: Estado | null; historia: Estado[]; fallo: boolean } {
++  const [historia, setHistoria] = useState<Estado[]>([]);
++  const [fallo, setFallo] = useState(false);
++  useEffect(() => {
++    let vivo = true;
++    let temporizador: ReturnType<typeof setTimeout>;
++    const paso = async () => {
++      if (!document.hidden) {
++        try {
++          const e = await pedir<Estado>('/estado');
++          if (!vivo) return;
++          setHistoria((h) => [...h.slice(-59), e]);
++          setFallo(false);
++        } catch {
++          if (vivo) setFallo(true);
++        }
++      }
++      if (vivo) temporizador = setTimeout(paso, cadaMs);
++    };
++    void paso();
++    return () => {
++      vivo = false;
++      clearTimeout(temporizador);
++    };
++  }, [cadaMs]);
++  return { estado: fallo ? null : (historia[historia.length - 1] ?? null), historia, fallo };
++}
++
++const numero = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 1, minimumFractionDigits: 1 });
++export const gb = (bytes: number) => `${numero.format(bytes / 1024 ** 3)} GB`;
++export const fecha = (segundos: number) =>
++  new Date(segundos * 1000).toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'medium' });
++export function duracion(segundos: number): string {
++  const h = Math.floor(segundos / 3600);
++  const d = Math.floor(h / 24);
++  return d > 0 ? `${d} d ${h % 24} h` : `${h} h ${Math.floor((segundos % 3600) / 60)} min`;
++}
+diff --git a/frontend/src/lib/store.ts b/frontend/src/lib/store.ts
+index 2feb4ba..feb7702 100644
+--- a/frontend/src/lib/store.ts
++++ b/frontend/src/lib/store.ts
+@@ -114,7 +114,7 @@ interface Settings {
+ 
+ function loadSettings(): Settings {
+   const defaults: Settings = {
+-    theme: 'system',
++    theme: 'dark',
+     apiUrl: '',
+     apiKey: '',
+     fontSize: 'default',
+@@ -292,7 +292,7 @@ export const useAppStore = create<AppState>((set, get) => {
+     settings: loadSettings(),
+ 
+     commandPaletteOpen: false,
+-    sidebarOpen: true,
++    sidebarOpen: typeof window === 'undefined' || window.innerWidth >= 768,
+     systemPanelOpen: true,
+ 
+     optInEnabled: localStorage.getItem(OPTIN_KEY) === 'true',
+diff --git a/frontend/src/pages/ActividadPage.tsx b/frontend/src/pages/ActividadPage.tsx
+new file mode 100644
+index 0000000..957f3e7
+--- /dev/null
++++ b/frontend/src/pages/ActividadPage.tsx
+@@ -0,0 +1,51 @@
++import { useEffect, useState } from 'react';
++import { Aviso, Pagina } from '../components/Jarvis/Pagina';
++import { fecha, leerActividad, type Actividad } from '../lib/jarvis';
++
++function color(decision: string): string {
++  if (decision.startsWith('denegado') || decision.startsWith('rechazado')) return 'var(--color-error)';
++  if (decision.startsWith('pide')) return 'var(--color-warning)';
++  return 'var(--color-success)';
++}
++
++/** Textos del registro (permisos.py) en palabras de la calle. */
++function legible(decision: string): string {
++  if (decision === 'autorizado: permitir') return 'Permitido sin preguntar';
++  if (decision === 'autorizado: confirmar') return 'Aprobado por ti';
++  return decision.charAt(0).toUpperCase() + decision.slice(1);
++}
++
++export function ActividadPage() {
++  const [datos, setDatos] = useState<Actividad | null>(null);
++  const [fallo, setFallo] = useState(false);
++  useEffect(() => {
++    const cargar = () => leerActividad().then((d) => { setDatos(d); setFallo(false); }, () => setFallo(true));
++    void cargar();
++    const id = setInterval(cargar, 5000);
++    return () => clearInterval(id);
++  }, []);
++
++  return (
++    <Pagina titulo="Actividad" texto="Cada herramienta que JARVIS ha usado o intentado usar, la más reciente primero.">
++      {fallo && <Aviso>No se ha podido leer el registro.</Aviso>}
++      {datos && !datos.integro && <Aviso>El registro ha sido modificado a mano: no es de fiar.</Aviso>}
++      {datos?.eventos.length === 0 && (
++        <p className="text-sm" style={{ color: 'var(--color-text-secondary)' }}>Todavía no ha usado ninguna herramienta.</p>
++      )}
++      <ul className="flex flex-col">
++        {datos?.eventos.map((e, i) => (
++          <li key={i} className="py-3" style={{ borderBottom: '1px solid var(--color-border)' }}>
++            <div className="flex flex-wrap items-baseline gap-x-3 text-sm">
++              <span className="font-medium" style={{ color: 'var(--color-text)' }}>{e.herramienta}</span>
++              <span style={{ color: color(e.decision) }}>{legible(e.decision)}</span>
++              <time className="ml-auto text-xs" style={{ color: 'var(--color-text-secondary)' }}>{fecha(e.momento)}</time>
++            </div>
++            {e.argumentos !== '{}' && (
++              <code className="block mt-1 text-xs break-all" style={{ color: 'var(--color-text-secondary)' }}>{e.argumentos}</code>
++            )}
++          </li>
++        ))}
++      </ul>
++    </Pagina>
++  );
++}
+diff --git a/frontend/src/pages/AgentsPage.tsx b/frontend/src/pages/AgentsPage.tsx
+index e9cfb12..cde61ff 100644
+--- a/frontend/src/pages/AgentsPage.tsx
++++ b/frontend/src/pages/AgentsPage.tsx
+@@ -127,10 +127,10 @@ function formatCost(cost?: number): string {
+ }
+ 
+ function formatRelativeTime(ts?: number | null): string {
+-  if (!ts) return 'Never';
++  if (!ts) return 'Nunca';
+   const diff = Date.now() - ts * 1000;
+   const mins = Math.floor(diff / 60000);
+-  if (mins < 1) return 'Just now';
++  if (mins < 1) return 'Ahora mismo';
+   if (mins < 60) return `${mins}m ago`;
+   const hours = Math.floor(mins / 60);
+   if (hours < 24) return `${hours}h ago`;
+@@ -153,13 +153,13 @@ function formatSchedule(type?: string, value?: string): string {
+       };
+       // Daily pattern: 0 H * * *
+       if (min === '0' && !isNaN(hourNum) && parts[2] === '*' && parts[3] === '*' && dow === '*') {
+-        return `Daily at ${formatHour(hourNum)}`;
++        return `Cada día a las ${formatHour(hourNum)}`;
+       }
+       // Weekly pattern: 0 H * * days
+       if (min === '0' && !isNaN(hourNum) && parts[2] === '*' && parts[3] === '*' && dow !== '*') {
+-        const DAY_NAMES: Record<string, string> = { '1': 'Mon', '2': 'Tue', '3': 'Wed', '4': 'Thu', '5': 'Fri', '6': 'Sat', '7': 'Sun' };
++        const DAY_NAMES: Record<string, string> = { '1': 'lun', '2': 'mar', '3': 'mié', '4': 'jue', '5': 'vie', '6': 'sáb', '7': 'dom' };
+         const dayList = dow.split(',').map(d => DAY_NAMES[d] || d).join(', ');
+-        return `Weekly on ${dayList} at ${formatHour(hourNum)}`;
++        return `Cada semana, ${dayList}, a las ${formatHour(hourNum)}`;
+       }
+     }
+     return `Cron: ${value}`;
+@@ -177,7 +177,7 @@ function formatSchedule(type?: string, value?: string): string {
+       if (s > 0) parts.push(`${s}s`);
+       return `Every ${parts.join(' ') || '0s'}`;
+     }
+-    return `Every ${value}`;
++    return `Cada ${value}`;
+   }
+   return type || 'Manual';
+ }
+@@ -192,41 +192,41 @@ function formatAgentSchedule(agent: ManagedAgent): string {
+ // ---------------------------------------------------------------------------
+ 
+ const CATEGORY_MAP: Record<string, string> = {
+-  communication: 'Communication',
+-  channel: 'Communication',
+-  search: 'Search & Browse',
+-  browser: 'Search & Browse',
+-  code: 'Code & Dev',
+-  system: 'Code & Dev',
+-  filesystem: 'Files & Data',
+-  memory: 'Memory & Knowledge',
+-  knowledge_graph: 'Memory & Knowledge',
+-  reasoning: 'Reasoning & AI',
+-  math: 'Reasoning & AI',
+-  inference: 'Reasoning & AI',
+-  agents: 'Reasoning & AI',
+-  media: 'Media',
++  communication: 'Comunicación',
++  channel: 'Comunicación',
++  search: 'Buscar y navegar',
++  browser: 'Buscar y navegar',
++  code: 'Programación',
++  system: 'Programación',
++  filesystem: 'Archivos y datos',
++  memory: 'Memoria y conocimiento',
++  knowledge_graph: 'Memoria y conocimiento',
++  reasoning: 'Razonamiento',
++  math: 'Razonamiento',
++  inference: 'Razonamiento',
++  agents: 'Razonamiento',
++  media: 'Multimedia',
+ };
+ 
+ const TOOL_NAME_FALLBACK: Record<string, string> = {
+-  file_read: 'Files & Data',
+-  file_write: 'Files & Data',
+-  pdf_extract: 'Files & Data',
+-  db_query: 'Files & Data',
+-  http_request: 'Files & Data',
+-  apply_patch: 'Code & Dev',
+-  git_status: 'Code & Dev',
+-  git_diff: 'Code & Dev',
+-  git_log: 'Code & Dev',
+-  git_commit: 'Code & Dev',
+-  channel_send: 'Communication',
+-  channel_list: 'Communication',
+-  channel_status: 'Communication',
++  file_read: 'Archivos y datos',
++  file_write: 'Archivos y datos',
++  pdf_extract: 'Archivos y datos',
++  db_query: 'Archivos y datos',
++  http_request: 'Archivos y datos',
++  apply_patch: 'Programación',
++  git_status: 'Programación',
++  git_diff: 'Programación',
++  git_log: 'Programación',
++  git_commit: 'Programación',
++  channel_send: 'Comunicación',
++  channel_list: 'Comunicación',
++  channel_status: 'Comunicación',
+ };
+ 
+ const CATEGORY_ORDER = [
+-  'Communication', 'Search & Browse', 'Code & Dev', 'Files & Data',
+-  'Memory & Knowledge', 'Reasoning & AI', 'Media',
++  'Comunicación', 'Buscar y navegar', 'Programación', 'Archivos y datos',
++  'Memoria y conocimiento', 'Razonamiento', 'Multimedia',
+ ];
+ 
+ const POPULAR_TOOLS = new Set([
+@@ -278,16 +278,16 @@ interface WizardState {
+ 
+ 
+ const TEMPLATE_INSTRUCTIONS: Record<string, string> = {
+-  'daily-briefing': 'Every morning, give me a fun quote of the day, summarize my top important emails, list any meetings today from my calendar, and tell me the weather for [my city].',
+-  'daily_briefing': 'Every morning, give me a fun quote of the day, summarize my top important emails, list any meetings today from my calendar, and tell me the weather for [my city].',
+-  'research-monitor': 'Search for the latest news and papers on [your topic]. Summarize the top 3 most relevant findings and explain why they matter.',
+-  'research_monitor': 'Search for the latest news and papers on [your topic]. Summarize the top 3 most relevant findings and explain why they matter.',
+-  'code-reviewer': 'Review the latest commits in [repo]. Check for bugs, security issues, and style violations. Summarize findings with file paths and line numbers.',
+-  'code_reviewer': 'Review the latest commits in [repo]. Check for bugs, security issues, and style violations. Summarize findings with file paths and line numbers.',
+-  'meeting-prep': 'Before my next meeting, pull context from my emails, messages, and past meetings with the attendees. Summarize key topics and suggest talking points.',
+-  'meeting_prep': 'Before my next meeting, pull context from my emails, messages, and past meetings with the attendees. Summarize key topics and suggest talking points.',
+-  'personal_deep_research': 'Search across all my personal data — messages, emails, meetings, documents, and notes — to answer [my question]. Cite your sources.',
+-  'inbox_triager': 'Check my recent emails and messages. Categorize them by priority (urgent, important, FYI, spam). Summarize the top items I should act on.',
++  'daily-briefing': 'Cada mañana, resume mis correos importantes, dime las reuniones de hoy y el tiempo que hará en [mi ciudad].',
++  'daily_briefing': 'Cada mañana, resume mis correos importantes, dime las reuniones de hoy y el tiempo que hará en [mi ciudad].',
++  'research-monitor': 'Busca las últimas noticias sobre [tu tema]. Resume las 3 más relevantes, con su enlace, y explica por qué importan.',
++  'research_monitor': 'Busca las últimas noticias sobre [tu tema]. Resume las 3 más relevantes, con su enlace, y explica por qué importan.',
++  'code-reviewer': 'Revisa los últimos commits de [carpeta del repo]. Busca fallos y problemas de seguridad. Resume lo encontrado con fichero y línea.',
++  'code_reviewer': 'Revisa los últimos commits de [carpeta del repo]. Busca fallos y problemas de seguridad. Resume lo encontrado con fichero y línea.',
++  'meeting-prep': 'Antes de mi próxima reunión, reúne lo que haya en correos y mensajes con los asistentes. Resume los temas y sugiere qué tratar.',
++  'meeting_prep': 'Antes de mi próxima reunión, reúne lo que haya en correos y mensajes con los asistentes. Resume los temas y sugiere qué tratar.',
++  'personal_deep_research': 'Busca en mis mensajes, correos, documentos y notas para responder a [mi pregunta]. Cita de dónde sale cada dato.',
++  'inbox_triager': 'Mira mis correos y mensajes recientes. Ordénalos por prioridad y resume los que piden que haga algo.',
+ };
+ 
+ function Tooltip({ text }: { text: string }) {
+@@ -397,7 +397,7 @@ function ToolsPicker({
+     ? hovered.configured
+       ? hovered.description || hovered.name
+       : `Needs ${hovered.credential_keys.join(', ') || 'credentials'}`
+-    : 'hover a tool for details';
++    : 'pasa el ratón por una herramienta para ver qué hace';
+ 
+   return (
+     <div>
+@@ -406,7 +406,7 @@ function ToolsPicker({
+           className="block text-[13px] font-medium"
+           style={{ color: 'var(--color-text-secondary)' }}
+         >
+-          Tools
++          Herramientas
+         </label>
+         <div className="flex items-center gap-2">
+           <span
+@@ -457,8 +457,7 @@ function ToolsPicker({
+         className="text-[10.5px] mb-2"
+         style={{ color: 'var(--color-text-tertiary)' }}
+       >
+-        What the agent is allowed to call. An empty selection makes a
+-        chat-only agent.
++        Las que puede usar este agente. Sin ninguna, solo conversa. Las acciones sensibles te pedirán permiso igualmente.
+       </p>
+       {tools.length === 0 ? (
+         <div
+@@ -469,7 +468,7 @@ function ToolsPicker({
+             color: 'var(--color-text-tertiary)',
+           }}
+         >
+-          Loading available tools…
++          Cargando herramientas…
+         </div>
+       ) : (
+         <div
+@@ -728,7 +727,7 @@ function LaunchWizard({
+   }
+ 
+   async function handleLaunch() {
+-    if (!wizard.name.trim()) { toast.error('Name is required'); return; }
++    if (!wizard.name.trim()) { toast.error('Falta el nombre'); return; }
+     setLaunching(true);
+     try {
+       const { type: apiScheduleType, value: apiScheduleValue } = normalizeAgentSchedule(
+@@ -761,20 +760,20 @@ function LaunchWizard({
+       toast.success(`Agent "${wizard.name}" created`);
+       onLaunched();
+     } catch (err: any) {
+-      toast.error(err.message || 'Failed to create agent');
++      toast.error(err.message || 'No se ha podido crear el agente');
+     } finally {
+       setLaunching(false);
+     }
+   }
+ 
+   const formatScheduleLabel = (type: string, value: string) => {
+-    if (type === 'manual') return 'Manual (run on demand)';
++    if (type === 'manual') return 'Manual (cuando tú lo lances)';
+     if (type === 'cron') return `Cron: ${value}`;
+     if (type === 'interval') {
+       const secs = parseInt(value, 10);
+-      if (secs >= 3600) return `Every ${secs / 3600}h`;
+-      if (secs >= 60) return `Every ${secs / 60}m`;
+-      return `Every ${secs}s`;
++      if (secs >= 3600) return `Cada ${secs / 3600} h`;
++      if (secs >= 60) return `Cada ${secs / 60} min`;
++      return `Cada ${secs} s`;
+     }
+     return type;
+   };
+@@ -785,7 +784,7 @@ function LaunchWizard({
+       <div className="fixed inset-0 z-50 flex items-center justify-center" style={{ background: 'rgba(0,0,0,0.6)' }}>
+         <div className="rounded-xl p-6 w-full max-w-lg" style={{ background: 'var(--color-bg)', border: '1px solid var(--color-border)' }}>
+           <div className="flex justify-between items-center mb-4">
+-            <h2 className="text-lg font-semibold" style={{ color: 'var(--color-text)' }}>New Agent — Choose Template</h2>
++            <h2 className="text-lg font-semibold" style={{ color: 'var(--color-text)' }}>Agente nuevo: elige una plantilla</h2>
+             <button onClick={onClose} className="p-1 rounded hover:bg-opacity-10" style={{ color: 'var(--color-text-tertiary)' }}><X size={18} /></button>
+           </div>
+           <div className="grid grid-cols-2 gap-3">
+@@ -824,9 +823,9 @@ function LaunchWizard({
+             >
+               <div className="flex items-center gap-2 mb-1">
+                 <span className="text-lg">⚙️</span>
+-                <span className="font-semibold text-sm" style={{ color: 'var(--color-text)' }}>Custom Agent</span>
++                <span className="font-semibold text-sm" style={{ color: 'var(--color-text)' }}>Agente a medida</span>
+               </div>
+-              <div className="text-xs mt-1" style={{ color: 'var(--color-text-tertiary)', textAlign: 'left' }}>Start from scratch. Pick your own tools, schedule, and behavior.</div>
++              <div className="text-xs mt-1" style={{ color: 'var(--color-text-tertiary)', textAlign: 'left' }}>Desde cero: tú eliges herramientas, horario y comportamiento.</div>
+             </button>
+           </div>
+         </div>
+@@ -842,7 +841,7 @@ function LaunchWizard({
+           <div className="flex items-center gap-2">
+             <button onClick={() => setWizard((w) => ({ ...w, step: 1 }))} className="p-1 rounded" style={{ color: 'var(--color-text-tertiary)' }}><ChevronLeft size={18} /></button>
+             <h2 className="text-lg font-semibold" style={{ color: 'var(--color-text)' }}>
+-              {wizard.templateData ? `New ${wizard.templateData.name}` : 'New Custom Agent'}
++              {wizard.templateData ? `Nuevo: ${wizard.templateData.name}` : 'Nuevo agente a medida'}
+             </h2>
+           </div>
+           <button onClick={onClose} className="p-1 rounded" style={{ color: 'var(--color-text-tertiary)' }}><X size={18} /></button>
+@@ -851,7 +850,7 @@ function LaunchWizard({
+         <div className="space-y-4">
+           {/* Name */}
+           <div>
+-            <label className="block text-sm font-medium mb-1" style={{ color: 'var(--color-text-secondary)' }}>Agent Name</label>
++            <label className="block text-sm font-medium mb-1" style={{ color: 'var(--color-text-secondary)' }}>Nombre</label>
+             <input
+               value={wizard.name}
+               onChange={(e) => setWizard((w) => ({ ...w, name: e.target.value }))}
+@@ -863,18 +862,18 @@ function LaunchWizard({
+ 
+           {/* Instruction */}
+           <div>
+-            <label className="block text-sm font-medium mb-1" style={{ color: 'var(--color-text-secondary)' }}>What should this agent do?</label>
++            <label className="block text-sm font-medium mb-1" style={{ color: 'var(--color-text-secondary)' }}>¿Qué tiene que hacer?</label>
+             <textarea
+               value={wizard.instruction}
+               onChange={(e) => setWizard((w) => ({ ...w, instruction: e.target.value }))}
+-              placeholder="e.g. Monitor the latest research papers on reasoning and chain-of-thought in LLMs"
++              placeholder="Por ejemplo: avísame de las novedades de One Piece Card Game"
+               rows={3}
+               className="w-full px-3 py-2 rounded-lg text-sm bg-transparent resize-none"
+               style={{ border: '1px solid var(--color-border)', color: 'var(--color-text)' }}
+             />
+             {wizard.instruction.includes('[') && (
+               <p className="text-[10px] mt-1" style={{ color: 'var(--color-warning)' }}>
+-                Replace the [bracketed text] with your own values
++                Cambia lo que está entre [corchetes] por lo tuyo
+               </p>
+             )}
+           </div>
+@@ -891,7 +890,7 @@ function LaunchWizard({
+           {/* Model + Schedule row */}
+           <div className="grid grid-cols-2 gap-3">
+             <div>
+-              <label className="block text-sm font-medium mb-1" style={{ color: 'var(--color-text-secondary)' }}>Intelligence</label>
++              <label className="block text-sm font-medium mb-1" style={{ color: 'var(--color-text-secondary)' }}>Modelo</label>
+               <select
+                 value={wizard.model}
+                 onChange={(e) => setWizard((w) => ({ ...w, model: e.target.value }))}
+@@ -906,18 +905,18 @@ function LaunchWizard({
+               </select>
+             </div>
+             <div>
+-              <label className="block text-sm font-medium mb-1" style={{ color: 'var(--color-text-secondary)' }}>Schedule</label>
++              <label className="block text-sm font-medium mb-1" style={{ color: 'var(--color-text-secondary)' }}>Horario</label>
+               <select
+                 value={wizard.scheduleType}
+                 onChange={(e) => setWizard((w) => ({ ...w, scheduleType: e.target.value, scheduleValue: e.target.value === 'manual' ? '' : w.scheduleValue }))}
+                 className="w-full px-3 py-2 rounded-lg text-sm"
+                 style={{ background: 'var(--color-bg-secondary)', border: '1px solid var(--color-border)', color: 'var(--color-text)' }}
+               >
+-                <option value="manual">Manual (run on demand)</option>
+-                <option value="daily">Daily</option>
+-                <option value="weekly">Weekly</option>
+-                <option value="hourly">Every N hours</option>
+-                <option value="cron">Custom (cron expression)</option>
++                <option value="manual">Manual (cuando tú lo lances)</option>
++                <option value="daily">Cada día</option>
++                <option value="weekly">Cada semana</option>
++                <option value="hourly">Cada varias horas</option>
++                <option value="cron">A medida (expresión cron)</option>
+               </select>
+               {wizard.scheduleType === 'daily' && (
+                 <select
+@@ -935,7 +934,7 @@ function LaunchWizard({
+               {wizard.scheduleType === 'weekly' && (
+                 <div className="mt-1.5 space-y-1.5">
+                   <div className="flex gap-1">
+-                    {(['Mon','Tue','Wed','Thu','Fri','Sat','Sun'] as const).map((day, idx) => {
++                    {(['lun','mar','mié','jue','vie','sáb','dom'] as const).map((day, idx) => {
+                       const dayNum = String(idx + 1);
+                       const cronParts = wizard.scheduleValue.match(/\*\s+\*\s+(.+)$/);
+                       const selectedDays = cronParts ? cronParts[1].split(',') : [];
+@@ -981,7 +980,7 @@ function LaunchWizard({
+               )}
+               {wizard.scheduleType === 'hourly' && (
+                 <div className="flex items-center gap-2 mt-1.5">
+-                  <span className="text-xs" style={{ color: 'var(--color-text-tertiary)' }}>Every</span>
++                  <span className="text-xs" style={{ color: 'var(--color-text-tertiary)' }}>Cada</span>
+                   <input
+                     type="number" min="1" max="24"
+                     value={(() => { const secs = parseInt(wizard.scheduleValue || '0', 10); return secs > 0 ? Math.round(secs / 3600) : 1; })()}
+@@ -992,7 +991,7 @@ function LaunchWizard({
+                     className="w-14 px-2 py-1 rounded text-xs text-center"
+                     style={{ background: 'var(--color-bg)', border: '1px solid var(--color-border)', color: 'var(--color-text)' }}
+                   />
+-                  <span className="text-xs" style={{ color: 'var(--color-text-tertiary)' }}>hours</span>
++                  <span className="text-xs" style={{ color: 'var(--color-text-tertiary)' }}>horas</span>
+                 </div>
+               )}
+               {wizard.scheduleType === 'cron' && (
+@@ -1011,7 +1010,7 @@ function LaunchWizard({
+           {wizard.selectedTools.length > 0 && (
+             <div>
+               <label className="block text-sm font-medium mb-1" style={{ color: 'var(--color-text-secondary)' }}>
+-                Tools <span style={{ color: 'var(--color-text-tertiary)', fontWeight: 400 }}>(from template)</span>
++                Herramientas <span style={{ color: 'var(--color-text-tertiary)', fontWeight: 400 }}>(from template)</span>
+               </label>
+               <div className="flex flex-wrap gap-1.5">
+                 {wizard.selectedTools.map((t) => (
+@@ -1024,41 +1023,41 @@ function LaunchWizard({
+           {/* Advanced Settings */}
+           <details className="rounded-lg" style={{ border: '1px solid var(--color-border)' }}>
+             <summary className="px-3 py-2 cursor-pointer text-sm font-medium" style={{ color: 'var(--color-text-tertiary)' }}>
+-              Advanced Settings <span className="text-xs font-normal">(optional)</span>
++              Ajustes avanzados <span className="text-xs font-normal">(optional)</span>
+             </summary>
+             <div className="px-3 pb-3 pt-1 space-y-3" style={{ borderTop: '1px solid var(--color-border)' }}>
+               <div className="grid grid-cols-2 gap-3 text-sm">
+                 <div>
+-                  <label className="block text-xs mb-1" style={{ color: 'var(--color-text-tertiary)' }}>Memory Extraction<Tooltip text="How the agent remembers context between runs" /></label>
++                  <label className="block text-xs mb-1" style={{ color: 'var(--color-text-tertiary)' }}>Memoria<Tooltip text="Cómo recuerda de una ejecución a otra" /></label>
+                   <select value={wizard.memoryExtraction} onChange={(e) => setWizard((w) => ({ ...w, memoryExtraction: e.target.value }))}
+                     className="w-full px-2 py-1 rounded text-xs" style={{ background: 'var(--color-bg)', border: '1px solid var(--color-border)', color: 'var(--color-text)' }}>
+                     <option value="structured_json">Structured JSON</option>
+                     <option value="causality_graph">Causality Graph</option>
+                     <option value="scratchpad">Scratchpad</option>
+-                    <option value="none">None</option>
++                    <option value="none">Ninguna</option>
+                   </select>
+                 </div>
+                 <div>
+-                  <label className="block text-xs mb-1" style={{ color: 'var(--color-text-tertiary)' }}>Observation Compression<Tooltip text="How the agent summarizes long tool outputs" /></label>
++                  <label className="block text-xs mb-1" style={{ color: 'var(--color-text-tertiary)' }}>Resultados largos<Tooltip text="Qué hace con las salidas largas de las herramientas" /></label>
+                   <select value={wizard.observationCompression} onChange={(e) => setWizard((w) => ({ ...w, observationCompression: e.target.value }))}
+                     className="w-full px-2 py-1 rounded text-xs" style={{ background: 'var(--color-bg)', border: '1px solid var(--color-border)', color: 'var(--color-text)' }}>
+-                    <option value="summarize">Summarize</option>
+-                    <option value="truncate">Truncate</option>
+-                    <option value="none">None</option>
++                    <option value="summarize">Resumir</option>
++                    <option value="truncate">Cortar</option>
++                    <option value="none">Ninguna</option>
+                   </select>
+                 </div>
+                 <div>
+-                  <label className="block text-xs mb-1" style={{ color: 'var(--color-text-tertiary)' }}>Retrieval Strategy<Tooltip text="How the agent searches your knowledge base" /></label>
++                  <label className="block text-xs mb-1" style={{ color: 'var(--color-text-tertiary)' }}>Búsqueda<Tooltip text="Cómo busca en tus documentos" /></label>
+                   <select value={wizard.retrievalStrategy} onChange={(e) => setWizard((w) => ({ ...w, retrievalStrategy: e.target.value }))}
+                     className="w-full px-2 py-1 rounded text-xs" style={{ background: 'var(--color-bg)', border: '1px solid var(--color-border)', color: 'var(--color-text)' }}>
+                     <option value="sqlite">BM25 (SQLite FTS5)</option>
+                     <option value="hybrid">Hybrid (BM25 + Semantic)</option>
+                     <option value="colbert">ColBERTv2</option>
+-                    <option value="none">None</option>
++                    <option value="none">Ninguna</option>
+                   </select>
+                 </div>
+                 <div>
+-                  <label className="block text-xs mb-1" style={{ color: 'var(--color-text-tertiary)' }}>Task Decomposition<Tooltip text="How the agent breaks complex tasks into steps" /></label>
++                  <label className="block text-xs mb-1" style={{ color: 'var(--color-text-tertiary)' }}>Reparto en pasos<Tooltip text="Cómo divide las tareas complejas" /></label>
+                   <select value={wizard.taskDecomposition} onChange={(e) => setWizard((w) => ({ ...w, taskDecomposition: e.target.value }))}
+                     className="w-full px-2 py-1 rounded text-xs" style={{ background: 'var(--color-bg)', border: '1px solid var(--color-border)', color: 'var(--color-text)' }}>
+                     <option value="hierarchical">Hierarchical</option>
+@@ -1067,31 +1066,31 @@ function LaunchWizard({
+                   </select>
+                 </div>
+                 <div>
+-                  <label className="block text-xs mb-1" style={{ color: 'var(--color-text-tertiary)' }}>Max Turns</label>
++                  <label className="block text-xs mb-1" style={{ color: 'var(--color-text-tertiary)' }}>Máximo de pasos</label>
+                   <input type="number" value={wizard.maxTurns} onChange={(e) => setWizard((w) => ({ ...w, maxTurns: parseInt(e.target.value, 10) || 25 }))}
+                     className="w-full px-2 py-1 rounded text-xs" style={{ background: 'var(--color-bg)', border: '1px solid var(--color-border)', color: 'var(--color-text)' }} />
+                 </div>
+                 <div>
+-                  <label className="block text-xs mb-1" style={{ color: 'var(--color-text-tertiary)' }}>Temperature</label>
++                  <label className="block text-xs mb-1" style={{ color: 'var(--color-text-tertiary)' }}>Temperatura</label>
+                   <input type="number" step="0.1" min="0" max="2" value={wizard.temperature}
+                     onChange={(e) => setWizard((w) => ({ ...w, temperature: parseFloat(e.target.value) || 0.3 }))}
+                     className="w-full px-2 py-1 rounded text-xs" style={{ background: 'var(--color-bg)', border: '1px solid var(--color-border)', color: 'var(--color-text)' }} />
+                 </div>
+                 <div>
+-                  <label className="block text-xs mb-1" style={{ color: 'var(--color-text-tertiary)' }}>Budget ($)</label>
++                  <label className="block text-xs mb-1" style={{ color: 'var(--color-text-tertiary)' }}>Presupuesto ($)</label>
+                   <input type="number" step="0.01" value={wizard.budget} onChange={(e) => setWizard((w) => ({ ...w, budget: e.target.value }))}
+-                    placeholder="Unlimited"
++                    placeholder="Sin límite"
+                     className="w-full px-2 py-1 rounded text-xs" style={{ background: 'var(--color-bg)', border: '1px solid var(--color-border)', color: 'var(--color-text)' }} />
+                 </div>
+                 <div>
+-                  <label className="block text-xs mb-1" style={{ color: 'var(--color-text-tertiary)' }}>Schedule Type</label>
++                  <label className="block text-xs mb-1" style={{ color: 'var(--color-text-tertiary)' }}>Tipo de horario</label>
+                   <select value={wizard.scheduleType} onChange={(e) => setWizard((w) => ({ ...w, scheduleType: e.target.value, scheduleValue: e.target.value === 'manual' ? '' : w.scheduleValue }))}
+                     className="w-full px-2 py-1 rounded text-xs" style={{ background: 'var(--color-bg)', border: '1px solid var(--color-border)', color: 'var(--color-text)' }}>
+                     <option value="manual">Manual</option>
+-                    <option value="daily">Daily</option>
+-                    <option value="weekly">Weekly</option>
+-                    <option value="hourly">Every N hours</option>
+-                    <option value="cron">Custom (cron)</option>
++                    <option value="daily">Cada día</option>
++                    <option value="weekly">Cada semana</option>
++                    <option value="hourly">Cada varias horas</option>
++                    <option value="cron">A medida (cron)</option>
+                   </select>
+                 </div>
+               </div>
+@@ -1106,10 +1105,10 @@ function LaunchWizard({
+               className="flex-1 py-2.5 rounded-lg text-sm font-semibold"
+               style={{ background: 'var(--color-accent)', color: 'var(--color-on-accent)', opacity: launching || !wizard.name.trim() ? 0.5 : 1 }}
+             >
+-              {launching ? 'Creating...' : 'Launch Agent'}
++              {launching ? 'Creando…' : 'Crear agente'}
+             </button>
+             <button onClick={onClose} className="px-4 py-2.5 rounded-lg text-sm" style={{ border: '1px solid var(--color-border)', color: 'var(--color-text-secondary)' }}>
+-              Cancel
++              Cancelar
+             </button>
+           </div>
+         </div>
+@@ -1149,7 +1148,7 @@ function OverflowMenu({
+         }}
+         className="p-1 rounded cursor-pointer"
+         style={{ color: 'var(--color-text-tertiary)' }}
+-        title="More actions"
++        title="Más acciones"
+       >
+         <MoreHorizontal size={14} />
+       </button>
+@@ -1167,7 +1166,7 @@ function OverflowMenu({
+             className="w-full text-left px-3 py-1.5 text-xs cursor-pointer flex items-center gap-2"
+             style={{ color: 'var(--color-error)' }}
+           >
+-            <Trash2 size={12} /> Delete
++            <Trash2 size={12} /> Borrar
+           </button>
+         </div>
+       )}
+@@ -1227,7 +1226,7 @@ function AgentCard({
+       <div className="text-xs mb-2 flex items-center gap-3" style={{ color: 'var(--color-text-tertiary)' }}>
+         <span>{formatAgentSchedule(agent)}</span>
+         <span>·</span>
+-        <span>Last run: {formatRelativeTime(agent.last_run_at)}</span>
++        <span>Última vez: {formatRelativeTime(agent.last_run_at)}</span>
+       </div>
+ 
+       {/* Row 3: Stats */}
+@@ -1246,7 +1245,7 @@ function AgentCard({
+       {(agent.config?.max_cost as number) > 0 && (
+         <div className="mb-3">
+           <div className="flex justify-between text-xs mb-1" style={{ color: 'var(--color-text-tertiary)' }}>
+-            <span>Budget</span>
++            <span>Presupuesto</span>
+             <span>
+               {formatCost(agent.total_cost)} / ${(agent.config?.max_cost as number).toFixed(0)}
+             </span>
+@@ -1274,7 +1273,7 @@ function AgentCard({
+           onClick={(e) => { e.stopPropagation(); onChat(agent.id); }}
+           className="p-1.5 rounded cursor-pointer transition-colors"
+           style={{ background: 'var(--color-bg-tertiary)', color: 'var(--color-text-secondary)' }}
+-          title="Chat with agent"
++          title="Hablar con el agente"
+         >
+           <MessageSquare size={13} />
+         </button>
+@@ -1282,7 +1281,7 @@ function AgentCard({
+           onClick={(e) => { e.stopPropagation(); onEdit(agent.id); }}
+           className="p-1.5 rounded cursor-pointer transition-colors"
+           style={{ background: 'var(--color-bg-tertiary)', color: 'var(--color-text-secondary)' }}
+-          title="Edit agent"
++          title="Editar agente"
+         >
+           <Pencil size={13} />
+         </button>
+@@ -1290,16 +1289,16 @@ function AgentCard({
+           onClick={() => onRun(agent.id)}
+           className="flex items-center gap-1 px-2 py-1 rounded text-xs cursor-pointer transition-colors"
+           style={{ background: 'var(--color-accent)' + '15', color: 'var(--color-accent)' }}
+-          title="Run now"
++          title="Ejecutar ahora"
+         >
+-          <Zap size={11} /> Run Now
++          <Zap size={11} /> Ejecutar ahora
+         </button>
+         {canPause && (
+           <button
+             onClick={() => onPause(agent.id)}
+             className="p-1 rounded cursor-pointer"
+             style={{ color: 'var(--color-text-secondary)' }}
+-            title="Pause"
++            title="Pausar"
+           >
+             <Pause size={13} />
+           </button>
+@@ -1309,7 +1308,7 @@ function AgentCard({
+             onClick={() => onResume(agent.id)}
+             className="p-1 rounded cursor-pointer"
+             style={{ color: 'var(--color-success)' }}
+-            title="Resume"
++            title="Reanudar"
+           >
+             <Play size={13} />
+           </button>
+@@ -1319,9 +1318,9 @@ function AgentCard({
+             onClick={() => onRecover(agent.id)}
+             className="flex items-center gap-1 px-2 py-1 rounded text-xs cursor-pointer"
+             style={{ background: 'var(--color-error)20', color: 'var(--color-error)' }}
+-            title="Recover agent"
++            title="Recuperar agente"
+           >
+-            <AlertTriangle size={11} /> Recover
++            <AlertTriangle size={11} /> Recuperar
+           </button>
+         )}
+         <div className="ml-auto">
+@@ -1356,14 +1355,14 @@ function AgentInstructionSection({ agent, onAgentUpdated }: { agent: ManagedAgen
+       style={{ background: 'var(--color-bg-secondary)', border: '1px solid var(--color-border)' }}
+     >
+       <div className="flex items-center gap-2 mb-2">
+-        <h3 className="text-sm font-semibold" style={{ color: 'var(--color-text)' }}>Instruction</h3>
++        <h3 className="text-sm font-semibold" style={{ color: 'var(--color-text)' }}>Instrucciones</h3>
+         {!editing && (
+           <button
+             onClick={() => { setDraft(currentInstruction); setEditing(true); }}
+             className="text-xs px-2 py-0.5 rounded cursor-pointer"
+             style={{ color: 'var(--color-accent)', border: '1px solid var(--color-accent)', opacity: 0.8 }}
+           >
+-            Edit
++            Editar
+           </button>
+         )}
+       </div>
+@@ -1378,13 +1377,13 @@ function AgentInstructionSection({ agent, onAgentUpdated }: { agent: ManagedAgen
+             style={{ border: '1px solid var(--color-border)', color: 'var(--color-text)' }}
+           />
+           <div className="flex gap-2">
+-            <button onClick={save} className="text-xs px-3 py-1 rounded font-medium cursor-pointer" style={{ background: 'var(--color-accent)', color: 'var(--color-on-accent)' }}>Save</button>
+-            <button onClick={() => setEditing(false)} className="text-xs px-3 py-1 rounded cursor-pointer" style={{ color: 'var(--color-text-tertiary)', border: '1px solid var(--color-border)' }}>Cancel</button>
++            <button onClick={save} className="text-xs px-3 py-1 rounded font-medium cursor-pointer" style={{ background: 'var(--color-accent)', color: 'var(--color-on-accent)' }}>Guardar</button>
++            <button onClick={() => setEditing(false)} className="text-xs px-3 py-1 rounded cursor-pointer" style={{ color: 'var(--color-text-tertiary)', border: '1px solid var(--color-border)' }}>Cancelar</button>
+           </div>
+         </div>
+       ) : (
+         <p className="text-sm" style={{ color: currentInstruction ? 'var(--color-text)' : 'var(--color-text-tertiary)' }}>
+-          {currentInstruction || '(No instruction set — click Edit to add one)'}
++          {currentInstruction || '(Sin instrucciones. Pulsa Editar para ponerlas)'}
+         </p>
+       )}
+     </div>
+@@ -1408,7 +1407,7 @@ function AgentConfigGrid({ agent, onAgentUpdated }: { agent: ManagedAgent; onAge
+         // Ask the backend which models are installed rather than hitting
+         // Ollama directly from the browser: the backend always knows where
+         // Ollama lives (incl. remote) and there's no cross-origin/CORS issue,
+-        // which is what made the check spuriously report "Not available".
++        // which is what made the check spuriously report "No disponible".
+         const installed = (await fetchModels()).map((m) => m.id);
+         if (cancelled) return;
+         setOllamaModels(installed);
+@@ -1450,7 +1449,7 @@ function AgentConfigGrid({ agent, onAgentUpdated }: { agent: ManagedAgent; onAge
+       const newConfig = { ...(agent.config || {}), model: newModel };
+       await updateManagedAgent(agent.id, { config: newConfig });
+       onAgentUpdated();
+-      toast.success(`Model changed to ${newModel}`);
++      toast.success(`Modelo cambiado a ${newModel}`);
+     } catch { /* ignore */ }
+     setEditingModel(false);
+     setChangingModel(false);
+@@ -1463,9 +1462,9 @@ function AgentConfigGrid({ agent, onAgentUpdated }: { agent: ManagedAgent; onAge
+       : 'var(--color-text-tertiary)';
+ 
+   const rows: [string, React.ReactNode][] = [
+-    ['Intelligence', editingModel ? (
++    ['Modelo', editingModel ? (
+       changingModel ? (
+-        <span className="text-sm" style={{ color: 'var(--color-text-tertiary)' }}>Switching model...</span>
++        <span className="text-sm" style={{ color: 'var(--color-text-tertiary)' }}>Cambiando modelo…</span>
+       ) : (
+         <select
+           autoFocus
+@@ -1497,14 +1496,14 @@ function AgentConfigGrid({ agent, onAgentUpdated }: { agent: ManagedAgent; onAge
+             flexShrink: 0,
+           }}
+           title={
+-            modelAvailable === 'available' ? 'Model running'
+-              : modelAvailable === 'unavailable' ? 'Model not available'
+-                : 'Could not check model status'
++            modelAvailable === 'available' ? 'Modelo en marcha'
++              : modelAvailable === 'unavailable' ? 'Modelo no disponible'
++                : 'No se ha podido comprobar el modelo'
+           }
+         />
+         <span style={{ color: 'var(--color-text)' }}>{currentModel}</span>
+         {modelAvailable === 'unavailable' && (
+-          <span className="text-xs" style={{ color: 'var(--color-error)' }}>Not available</span>
++          <span className="text-xs" style={{ color: 'var(--color-error)' }}>No disponible</span>
+         )}
+         <button
+           onClick={startEditingModel}
+@@ -1515,15 +1514,15 @@ function AgentConfigGrid({ agent, onAgentUpdated }: { agent: ManagedAgent; onAge
+             opacity: 0.8,
+           }}
+         >
+-          Change
++          Cambiar
+         </button>
+       </span>
+     )],
+-    ['Agent Type', <span key="at">{agent.agent_type}</span>],
+-    ['Schedule', <span key="sc">{formatAgentSchedule(agent)}</span>],
++    ['Tipo', <span key="at">{agent.agent_type}</span>],
++    ['Horario', <span key="sc">{formatAgentSchedule(agent)}</span>],
+     ['Last Run', <span key="lr">{formatRelativeTime(agent.last_run_at)}</span>],
+-    ['Budget', <span key="bg">{agent.budget ? formatCost(agent.budget) : 'Unlimited'}</span>],
+-    ['Learning', <span key="le">{agent.learning_enabled ? 'Enabled' : 'Disabled'}</span>],
++    ['Presupuesto', <span key="bg">{agent.budget ? formatCost(agent.budget) : 'Sin límite'}</span>],
++    ['Aprendizaje', <span key="le">{agent.learning_enabled ? 'Activado' : 'Desactivado'}</span>],
+   ];
+ 
+   return (
+@@ -1669,7 +1668,7 @@ function InteractTab({ agentId, agentStatus, onRunStateChange }: { agentId: stri
+           setElapsedMs(0);
+           setRunning(true);
+           setErrorMsg('');
+-          setLiveItems([{ kind: 'note', id: `start-${ev.timestamp}`, label: 'Run started' }]);
++          setLiveItems([{ kind: 'note', id: `start-${ev.timestamp}`, label: 'En marcha' }]);
+           break;
+         }
+         case 'tool_call_start': {
+@@ -1718,7 +1717,7 @@ function InteractTab({ agentId, agentStatus, onRunStateChange }: { agentId: stri
+         case 'agent_tick_end':
+         case 'agent_tick_error': {
+           if (ev.type === 'agent_tick_error') {
+-            setErrorMsg(String(data.error || 'The run failed.'));
++            setErrorMsg(String(data.error || 'La ejecución ha fallado.'));
+           }
+           finishRun();
+           break;
+@@ -1767,7 +1766,7 @@ function InteractTab({ agentId, agentStatus, onRunStateChange }: { agentId: stri
+     setQuestion(q);
+     setErrorMsg('');
+     setSending(true);
+-    setLiveItems([{ kind: 'note', id: 'queued', label: 'Starting run…' }]);
++    setLiveItems([{ kind: 'note', id: 'queued', label: 'Arrancando…' }]);
+     startRef.current = Date.now();
+     setElapsedMs(0);
+     try {
+@@ -1777,7 +1776,7 @@ function InteractTab({ agentId, agentStatus, onRunStateChange }: { agentId: stri
+       setRunning(true);
+       onRunStateChange?.(); // flip the parent status badge to "running" now
+     } catch {
+-      setErrorMsg('Could not start the agent run.');
++      setErrorMsg('No se ha podido lanzar el agente.');
+       setLiveItems([]);
+     } finally {
+       setSending(false);
+@@ -1797,7 +1796,7 @@ function InteractTab({ agentId, agentStatus, onRunStateChange }: { agentId: stri
+           style={{ color: 'var(--color-text)' }}
+         >
+           <Activity size={14} style={{ color: 'var(--color-accent)' }} />
+-          Activity trace
++          Qué está haciendo
+         </div>
+         <div
+           className="flex items-center gap-2 text-xs"
+@@ -1809,13 +1808,13 @@ function InteractTab({ agentId, agentStatus, onRunStateChange }: { agentId: stri
+                 className="inline-block w-2 h-2 rounded-full animate-pulse"
+                 style={{ background: 'var(--color-accent)' }}
+               />
+-              Running{elapsedMs > 0 ? ` · ${(elapsedMs / 1000).toFixed(1)}s` : ''}
++              En marcha{elapsedMs > 0 ? ` · ${(elapsedMs / 1000).toFixed(1)}s` : ''}
+             </>
+           ) : (
+             <>
+               {agent?.last_run_at
+                 ? `Last run ${new Date(agent.last_run_at * 1000).toLocaleString()}`
+-                : 'Idle'}
++                : 'En espera'}
+               {lastTrace && ` · ${lastTrace.outcome}`}
+             </>
+           )}
+@@ -1834,7 +1833,7 @@ function InteractTab({ agentId, agentStatus, onRunStateChange }: { agentId: stri
+       >
+         {question && (
+           <div className="text-xs" style={{ color: 'var(--color-text-tertiary)' }}>
+-            <span style={{ color: 'var(--color-text-secondary)' }}>Question:</span> {question}
++            <span style={{ color: 'var(--color-text-secondary)' }}>Pregunta:</span> {question}
+           </div>
+         )}
+ 
+@@ -1876,7 +1875,7 @@ function InteractTab({ agentId, agentStatus, onRunStateChange }: { agentId: stri
+               style={{ color: 'var(--color-text-secondary)' }}
+             >
+               <Loader2 size={13} className="animate-spin" style={{ color: 'var(--color-accent)' }} />
+-              {activity || 'Agent is working…'}
++              {activity || 'Trabajando…'}
+             </div>
+           </>
+         ) : (
+@@ -1899,7 +1898,7 @@ function InteractTab({ agentId, agentStatus, onRunStateChange }: { agentId: stri
+                 }}
+               >
+                 <div className="text-xs mb-1" style={{ color: 'var(--color-text-tertiary)' }}>
+-                  Result
++                  Resultado
+                 </div>
+                 <div className="prose prose-sm prose-invert max-w-none">
+                   <ReactMarkdown remarkPlugins={[remarkGfm]}>{findings}</ReactMarkdown>
+@@ -1911,7 +1910,7 @@ function InteractTab({ agentId, agentStatus, onRunStateChange }: { agentId: stri
+                   className="text-sm text-center py-8"
+                   style={{ color: 'var(--color-text-tertiary)' }}
+                 >
+-                  No runs yet. Ask a question below to run the agent.
++                  Todavía no se ha ejecutado. Hazle una pregunta aquí abajo.
+                 </div>
+               )
+             )}
+@@ -1931,7 +1930,7 @@ function InteractTab({ agentId, agentStatus, onRunStateChange }: { agentId: stri
+               handleAsk();
+             }
+           }}
+-          placeholder={isBusy ? 'Agent is running…' : "Ask a follow-up about this agent's work…"}
++          placeholder={isBusy ? 'Trabajando…' : "Ask a follow-up about this agent's work…"}
+           disabled={isBusy}
+           className="w-full px-3 py-2 rounded-lg text-sm bg-transparent outline-none resize-none"
+           style={{
+@@ -1943,7 +1942,7 @@ function InteractTab({ agentId, agentStatus, onRunStateChange }: { agentId: stri
+         />
+         <div className="flex items-center justify-between mt-2">
+           <span className="text-xs" style={{ color: 'var(--color-text-tertiary)' }}>
+-            Sends your question as an ad-hoc run — results appear in the trace above.
++            Lanza una ejecución con tu pregunta. El resultado sale arriba.
+           </span>
+           <button
+             onClick={handleAsk}
+@@ -1956,7 +1955,7 @@ function InteractTab({ agentId, agentStatus, onRunStateChange }: { agentId: stri
+             }}
+           >
+             {isBusy ? <Loader2 size={13} className="animate-spin" /> : <Send size={13} />}
+-            {isBusy ? 'Running' : 'Ask'}
++            {isBusy ? 'En marcha' : 'Preguntar'}
+           </button>
+         </div>
+       </div>
+@@ -2042,7 +2041,7 @@ function ChannelsTab({ agentId }: { agentId: string }) {
+         color: 'var(--color-text-secondary)',
+         fontSize: 12, marginBottom: 12,
+       }}>
+-        Data sources your agent can search across
++        Fuentes en las que puede buscar
+       </div>
+ 
+       {/* Connected sources grid */}
+@@ -2092,7 +2091,7 @@ function ChannelsTab({ agentId }: { agentId: string }) {
+                     borderRadius: 4, cursor: 'pointer',
+                   }}
+                 >
+-                  {isReconnecting ? 'Cancel' : 'Reconnect'}
++                  {isReconnecting ? 'Cancelar' : 'Reconnect'}
+                 </button>
+               </div>
+               {isReconnecting && meta?.steps && (
+@@ -2730,7 +2729,7 @@ function SendBlueWizard({
+           onClick={(e) => { e.stopPropagation(); setStep(step === 'idle' ? 'creds' : 'idle'); }}
+           style={{ fontSize: 10, padding: '3px 12px', background: 'var(--color-accent-purple)', color: 'var(--color-on-accent)', border: 'none', borderRadius: 5, cursor: 'pointer', fontWeight: 600 }}
+         >
+-          {step === 'idle' ? 'Set Up' : 'Cancel'}
++          {step === 'idle' ? 'Set Up' : 'Cancelar'}
+         </button>
+       </div>
+ 
+@@ -3016,7 +3015,7 @@ function MessagingTab({ agentId }: { agentId: string }) {
+                     cursor: 'pointer', fontWeight: 600,
+                   }}
+                 >
+-                  {isSetup ? 'Cancel' : 'Set Up'}
++                  {isSetup ? 'Cancelar' : 'Set Up'}
+                 </button>
+               )}
+             </div>
+@@ -3165,7 +3164,7 @@ function LearningTab({ agentId, learningEnabled }: { agentId: string; learningEn
+     <div className="space-y-4">
+       <div className="flex items-center justify-between">
+         <div className="flex items-center gap-2">
+-          <span className="text-sm font-medium" style={{ color: 'var(--color-text)' }}>Learning</span>
++          <span className="text-sm font-medium" style={{ color: 'var(--color-text)' }}>Aprendizaje</span>
+           <span
+             className="text-xs px-2 py-0.5 rounded-full"
+             style={{
+@@ -3173,7 +3172,7 @@ function LearningTab({ agentId, learningEnabled }: { agentId: string; learningEn
+               color: learningEnabled ? 'var(--color-success)' : 'var(--color-text-tertiary)',
+             }}
+           >
+-            {learningEnabled ? 'Enabled' : 'Disabled'}
++            {learningEnabled ? 'Activado' : 'Desactivado'}
+           </span>
+         </div>
+         <button
+@@ -3187,12 +3186,12 @@ function LearningTab({ agentId, learningEnabled }: { agentId: string; learningEn
+           }}
+         >
+           <RefreshCw size={12} className={triggering ? 'animate-spin' : ''} />
+-          Run Learning
++          Analizar ahora
+         </button>
+       </div>
+       {logs.length === 0 ? (
+         <div className="text-sm text-center py-8" style={{ color: 'var(--color-text-tertiary)' }}>
+-          No learning events yet. Run the agent or trigger learning manually.
++          Todavía no hay nada.
+         </div>
+       ) : (
+         <div className="space-y-2">
+@@ -3294,7 +3293,7 @@ function LogsTab({ agentId }: { agentId: string }) {
+     <div className="space-y-3">
+       <div className="flex items-center justify-between">
+         <span className="text-sm font-medium" style={{ color: 'var(--color-text)' }}>
+-          Activity Log
++          Registro
+         </span>
+         <span className="text-xs" style={{ color: 'var(--color-text-tertiary)' }}>
+           {timeline.length} entr{timeline.length !== 1 ? 'ies' : 'y'} (auto-refreshing)
+@@ -3302,7 +3301,7 @@ function LogsTab({ agentId }: { agentId: string }) {
+       </div>
+       {timeline.length === 0 ? (
+         <div className="text-sm text-center py-8" style={{ color: 'var(--color-text-tertiary)' }}>
+-          No activity yet. Send a message or run the agent to generate logs.
++          Sin actividad todavía.
+         </div>
+       ) : (
+         <div className="space-y-2">
+@@ -3480,8 +3479,8 @@ export function AgentsPage() {
+     try {
+       await runManagedAgent(id);
+     } catch (err: any) {
+-      toast.error('Failed to start agent', {
+-        description: err.message || 'Unknown error',
++      toast.error('No se ha podido arrancar el agente', {
++        description: err.message || 'Error desconocido',
+       });
+       await refresh();
+       return;
+@@ -3492,11 +3491,11 @@ export function AgentsPage() {
+         const agent = await fetchManagedAgent(id);
+         if (agent.status === 'error') {
+           toast.error(`Agent "${agent.name}" failed`, {
+-            description: agent.summary_memory?.replace(/^ERROR: /, '') || 'Unknown error',
++            description: agent.summary_memory?.replace(/^ERROR: /, '') || 'Error desconocido',
+           });
+           useAppStore.getState().addLogEntry({
+             timestamp: Date.now(), level: 'error', category: 'model',
+-            message: `Agent "${agent.name}" failed: ${agent.summary_memory || 'Unknown error'}`,
++            message: `Agent "${agent.name}" failed: ${agent.summary_memory || 'Error desconocido'}`,
+           });
+         }
+       } catch {}
+@@ -3508,14 +3507,14 @@ export function AgentsPage() {
+     try {
+       const result = await recoverManagedAgent(id);
+       if (result.checkpoint) {
+-        toast.success('Agent recovered from checkpoint');
++        toast.success('Agente recuperado desde el último punto guardado');
+       } else {
+-        toast.success('Agent reset to idle (no checkpoint available)');
++        toast.success('Agente en espera (no había punto guardado)');
+       }
+       setDetailTab('overview');
+     } catch (err: any) {
+-      toast.error('Recovery failed', {
+-        description: err.message || 'Unknown error',
++      toast.error('No se ha podido recuperar', {
++        description: err.message || 'Error desconocido',
+       });
+     }
+     await refresh();
+@@ -3530,7 +3529,7 @@ export function AgentsPage() {
+           const prev = prevStatuses.current[agent.id];
+           if (prev && prev !== 'error' && agent.status === 'error') {
+             toast.error(`Agent "${agent.name}" failed`, {
+-              description: agent.summary_memory?.replace(/^ERROR: /, '') || 'Unknown error',
++              description: agent.summary_memory?.replace(/^ERROR: /, '') || 'Error desconocido',
+             });
+           }
+           prevStatuses.current[agent.id] = agent.status;
+@@ -3548,7 +3547,7 @@ export function AgentsPage() {
+   if (loading) {
+     return (
+       <div className="flex-1 flex items-center justify-center" style={{ color: 'var(--color-text-tertiary)' }}>
+-        Loading agents...
++        Cargando agentes…
+       </div>
+     );
+   }
+@@ -3562,14 +3561,14 @@ export function AgentsPage() {
+         : null;
+ 
+     const DETAIL_TABS = [
+-      { id: 'interact', label: 'Interact', icon: MessageSquare },
+-      { id: 'overview', label: 'Overview', icon: Activity },
+-      { id: 'channels', label: 'Data Sources', icon: Database },
+-      { id: 'messaging', label: 'Messaging Channels', icon: Wifi },
+-      { id: 'tasks', label: 'Tasks', icon: ListTodo },
+-      { id: 'memory', label: 'Memory', icon: Brain },
+-      { id: 'learning', label: 'Learning', icon: Settings },
+-      { id: 'logs', label: 'Logs', icon: FileText },
++      { id: 'interact', label: 'Conversar', icon: MessageSquare },
++      { id: 'overview', label: 'Resumen', icon: Activity },
++      { id: 'channels', label: 'Fuentes', icon: Database },
++      { id: 'messaging', label: 'Mensajería', icon: Wifi },
++      { id: 'tasks', label: 'Tareas', icon: ListTodo },
++      { id: 'memory', label: 'Memoria', icon: Brain },
++      { id: 'learning', label: 'Aprendizaje', icon: Settings },
++      { id: 'logs', label: 'Registro', icon: FileText },
+     ] as const;
+ 
+     return (
+@@ -3581,7 +3580,7 @@ export function AgentsPage() {
+           className="flex items-center gap-1 mb-4 text-sm cursor-pointer"
+           style={{ color: 'var(--color-text-secondary)' }}
+         >
+-          <ChevronLeft size={16} /> Back to agents
++          <ChevronLeft size={16} /> Volver a los agentes
+         </button>
+ 
+         {/* Header */}
+@@ -3615,7 +3614,7 @@ export function AgentsPage() {
+                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm cursor-pointer font-medium"
+                 style={{ background: 'var(--color-accent)', color: 'var(--color-on-accent)' }}
+               >
+-                <Zap size={13} /> Run Now
++                <Zap size={13} /> Ejecutar ahora
+               </button>
+             )}
+             {(selectedAgent.status === 'running' || selectedAgent.status === 'idle') && (
+@@ -3624,7 +3623,7 @@ export function AgentsPage() {
+                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm cursor-pointer"
+                 style={{ background: 'var(--color-bg-secondary)', border: '1px solid var(--color-border)', color: 'var(--color-text)' }}
+               >
+-                <Pause size={13} /> Pause
++                <Pause size={13} /> Pausar
+               </button>
+             )}
+             {selectedAgent.status === 'paused' && (
+@@ -3633,7 +3632,7 @@ export function AgentsPage() {
+                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm cursor-pointer"
+                 style={{ background: 'var(--color-success)20', color: 'var(--color-success)', border: '1px solid var(--color-success)40' }}
+               >
+-                <Play size={13} /> Resume
++                <Play size={13} /> Reanudar
+               </button>
+             )}
+             {(selectedAgent.status === 'error' || selectedAgent.status === 'stalled' || selectedAgent.status === 'needs_attention') && (
+@@ -3642,12 +3641,12 @@ export function AgentsPage() {
+                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm cursor-pointer"
+                 style={{ background: 'var(--color-error)20', color: 'var(--color-error)', border: '1px solid var(--color-error)40' }}
+               >
+-                <AlertTriangle size={13} /> Recover
++                <AlertTriangle size={13} /> Recuperar
+               </button>
+             )}
+             <button
+               onClick={async () => {
+-                if (window.confirm(`Delete ${selectedAgent.name}? This cannot be undone.`)) {
++                if (window.confirm(`¿Borrar ${selectedAgent.name}? No se puede deshacer.`)) {
+                   await deleteManagedAgent(selectedAgent.id);
+                   setSelectedAgentId(null);
+                   await refresh();
+@@ -3655,7 +3654,7 @@ export function AgentsPage() {
+               }}
+               className="p-1.5 rounded-lg cursor-pointer transition-colors"
+               style={{ color: 'var(--color-error)', background: 'var(--color-error)15' }}
+-              title="Delete agent"
++              title="Borrar agente"
+             >
+               <Trash2 size={15} />
+             </button>
+@@ -3693,7 +3692,7 @@ export function AgentsPage() {
+               style={{ background: 'var(--color-bg-secondary)', border: '1px solid var(--color-border)' }}
+             >
+               <h3 className="text-sm font-semibold mb-2" style={{ color: 'var(--color-text)' }}>
+-                Configuration
++                Configuración
+               </h3>
+               <AgentConfigGrid agent={selectedAgent} onAgentUpdated={refresh} />
+               <div className="mt-2 pt-2" style={{ borderTop: '1px solid var(--color-border)' }}>
+@@ -3719,13 +3718,13 @@ export function AgentsPage() {
+                     onClick={() => setDetailTab('channels')}
+                     className="cursor-pointer underline"
+                     style={{ color: 'var(--color-accent)', background: 'none', border: 'none', padding: 0, font: 'inherit' }}
+-                  >Data Sources</button>{' '}
++                  >Fuentes</button>{' '}
+                   tab, then set up{' '}
+                   <button
+                     onClick={() => setDetailTab('messaging')}
+                     className="cursor-pointer underline"
+                     style={{ color: 'var(--color-accent)', background: 'none', border: 'none', padding: 0, font: 'inherit' }}
+-                  >Messaging Channels</button>{' '}
++                  >Mensajería</button>{' '}
+                   to talk to this agent from your phone.
+                 </div>
+               </div>
+@@ -3754,19 +3753,19 @@ export function AgentsPage() {
+                   <div className="flex gap-0 flex-wrap items-stretch">
+                     {/* Agent Statistics */}
+                     <div className="pr-5">
+-                      <p style={sectionTitle}>Agent Statistics</p>
++                      <p style={sectionTitle}>Uso</p>
+                       <div className="flex gap-5">
+                         <div>
+                           <p className="text-xl font-bold leading-none" style={{ color: 'var(--color-text)' }}>{selectedAgent.total_runs ?? 0}</p>
+-                          <p className="text-xs mt-1" style={{ color: 'var(--color-text-tertiary)' }}>Total Queries</p>
++                          <p className="text-xs mt-1" style={{ color: 'var(--color-text-tertiary)' }}>Consultas</p>
+                         </div>
+                         <div>
+                           <p className="text-xl font-bold leading-none" style={{ color: 'var(--color-text)' }}>{inTok.toLocaleString()}</p>
+-                          <p className="text-xs mt-1" style={{ color: 'var(--color-text-tertiary)' }}>Input Tokens</p>
++                          <p className="text-xs mt-1" style={{ color: 'var(--color-text-tertiary)' }}>Tokens leídos</p>
+                         </div>
+                         <div>
+                           <p className="text-xl font-bold leading-none" style={{ color: 'var(--color-text)' }}>{outTok.toLocaleString()}</p>
+-                          <p className="text-xs mt-1" style={{ color: 'var(--color-text-tertiary)' }}>Output Tokens</p>
++                          <p className="text-xs mt-1" style={{ color: 'var(--color-text-tertiary)' }}>Tokens escritos</p>
+                         </div>
+                       </div>
+                     </div>
+@@ -3814,7 +3813,7 @@ export function AgentsPage() {
+                 style={{ background: 'var(--color-bg-secondary)', border: '1px solid var(--color-border)' }}
+               >
+                 <h3 className="text-sm font-medium mb-2" style={{ color: 'var(--color-text-secondary)' }}>
+-                  Messaging Channels
++                  Mensajería
+                 </h3>
+                 {channels.map((b) => (
+                   <div key={b.id} className="text-sm py-1" style={{ color: 'var(--color-text)' }}>
+@@ -3866,7 +3865,7 @@ export function AgentsPage() {
+             ))}
+             {tasks.length === 0 && (
+               <div className="text-sm py-8 text-center" style={{ color: 'var(--color-text-tertiary)' }}>
+-                No tasks assigned.
++                Sin tareas.
+               </div>
+             )}
+           </div>
+@@ -3879,10 +3878,10 @@ export function AgentsPage() {
+             style={{ background: 'var(--color-bg-secondary)', border: '1px solid var(--color-border)' }}
+           >
+             <h3 className="text-sm font-medium mb-3 flex items-center gap-2" style={{ color: 'var(--color-text-secondary)' }}>
+-              <Brain size={14} /> Summary Memory
++              <Brain size={14} /> Lo que recuerda
+             </h3>
+             <p className="whitespace-pre-wrap text-sm" style={{ color: 'var(--color-text)' }}>
+-              {selectedAgent.summary_memory || 'Agent has no stored memory yet.'}
++              {selectedAgent.summary_memory || 'Todavía no recuerda nada.'}
+             </p>
+           </div>
+         )}
+@@ -3921,7 +3920,7 @@ export function AgentsPage() {
+       <header className="mb-6">
+         <div className="flex justify-between items-center">
+           <h1 className="text-lg font-semibold" style={{ color: 'var(--color-text)' }}>
+-            Agents
++            Agentes
+           </h1>
+           <button
+             onClick={() => agentManagerAvailable && setShowWizard(true)}
+@@ -3932,11 +3931,11 @@ export function AgentsPage() {
+               color: agentManagerAvailable === false ? 'var(--color-text-tertiary)' : 'var(--color-on-accent)',
+             }}
+           >
+-            <Plus size={15} /> New Agent
++            <Plus size={15} /> Agente nuevo
+           </button>
+         </div>
+         <p className="text-sm mt-2 max-w-2xl" style={{ color: 'var(--color-text-secondary)' }}>
+-          Long-running autonomous agents that can monitor sources, run tasks on a schedule, and message you through connected channels.
++          Asistentes con una tarea propia, que puedes lanzar a mano o programar. Las acciones sensibles te piden permiso, como en el chat.
+         </p>
+       </header>
+ 
+@@ -3985,9 +3984,9 @@ export function AgentsPage() {
+         <div className="text-center py-16" style={{ color: 'var(--color-text-tertiary)' }}>
+           <Bot size={48} className="mx-auto mb-4 opacity-30" />
+           <p className="mb-2 font-medium" style={{ color: 'var(--color-text-secondary)' }}>
+-            No agents yet
++            Todavía no hay agentes
+           </p>
+-          <p className="text-sm mb-6">Create your first agent to get started with autonomous task management.</p>
++          <p className="text-sm mb-6">Crea uno para una tarea que se repita, por ejemplo un resumen diario.</p>
+           <button
+             onClick={() => agentManagerAvailable && setShowWizard(true)}
+             disabled={agentManagerAvailable === false}
+@@ -3997,7 +3996,7 @@ export function AgentsPage() {
+               color: agentManagerAvailable === false ? 'var(--color-text-tertiary)' : 'var(--color-on-accent)',
+             }}
+           >
+-            <Plus size={15} /> Launch your first agent
++            <Plus size={15} /> Crear el primero
+           </button>
+         </div>
+       )}
+diff --git a/frontend/src/pages/DataSourcesPage.lifecycle.test.tsx b/frontend/src/pages/DataSourcesPage.lifecycle.test.tsx
+index 84e50d5..6932b57 100644
+--- a/frontend/src/pages/DataSourcesPage.lifecycle.test.tsx
++++ b/frontend/src/pages/DataSourcesPage.lifecycle.test.tsx
+@@ -39,7 +39,7 @@ describe('connector lifecycle status', () => {
+   it('disables sync while another connector lifecycle action is active', () => {
+     const html = renderStatus(baseStatus, true);
+ 
+-    expect(html).toContain('Sync Now');
++    expect(html).toContain('Sincronizar');
+     expect(html).toMatch(/<button[^>]*disabled/);
+   });
+ });
+diff --git a/frontend/src/pages/DataSourcesPage.tsx b/frontend/src/pages/DataSourcesPage.tsx
+index 94efdd1..6460c9d 100644
+--- a/frontend/src/pages/DataSourcesPage.tsx
++++ b/frontend/src/pages/DataSourcesPage.tsx
+@@ -127,7 +127,7 @@ function InlineConnectForm({
+           cursor: submitDisabled ? 'default' : 'pointer',
+         }}
+       >
+-        Connect
++        Conectar
+       </button>
+     </div>
+   );
+@@ -200,7 +200,7 @@ function GenericConnectPanel({
+             disabled={loading || disabled || feeds.length === 0}
+             style={{ width: '100%', padding: 8, background: loading || disabled || feeds.length === 0 ? 'var(--color-disabled-bg)' : 'var(--color-accent-purple)', color: 'var(--color-on-accent)', border: 'none', borderRadius: 6, fontSize: 12, cursor: loading || disabled || feeds.length === 0 ? 'default' : 'pointer' }}
+           >
+-            {loading ? 'Connecting...' : 'Save feeds'}
++            {loading ? 'Conectando…' : 'Save feeds'}
+           </button>
+         </div>
+       );
+@@ -222,7 +222,7 @@ function GenericConnectPanel({
+             cursor: loading || disabled ? 'default' : 'pointer',
+           }}
+         >
+-          {loading ? 'Connecting...' : `Connect ${displayName}`}
++          {loading ? 'Conectando…' : `Connect ${displayName}`}
+         </button>
+       </div>
+     );
+@@ -268,7 +268,7 @@ function GenericConnectPanel({
+             cursor: loading || disabled ? 'default' : 'pointer',
+           }}
+         >
+-          {loading ? 'Connecting...' : `Continue with ${oauthSetup.provider || displayName}`}
++          {loading ? 'Conectando…' : `Continue with ${oauthSetup.provider || displayName}`}
+         </button>
+       </div>
+     );
+@@ -807,7 +807,7 @@ export function SyncStatusDisplay({
+         <span style={{ fontSize: 12, color: 'var(--color-text-tertiary)' }}>
+           {hasSynced
+             ? `Synced — 0 ${unitLabel} found`
+-            : 'Connected — not synced yet'}
++            : 'Conectada, sin sincronizar todavía'}
+         </span>
+         <button
+           onClick={handleSync}
+@@ -819,7 +819,7 @@ export function SyncStatusDisplay({
+             cursor: syncing || disabled ? 'default' : 'pointer', fontWeight: 600,
+             opacity: syncing || disabled ? 0.5 : 1,
+           }}
+-        >{syncing ? 'Syncing...' : hasSynced ? 'Re-sync' : 'Sync Now'}</button>
++        >{syncing ? 'Syncing...' : hasSynced ? 'Re-sync' : 'Sincronizar'}</button>
+       </div>
+       {hasSynced && connectorId === 'slack' && (
+         <div style={{ fontSize: 10, color: 'var(--color-text-tertiary)', marginTop: 4 }}>
+@@ -952,7 +952,7 @@ function DataSourcesSection() {
+     if (loading || disconnectAbortRef.current) return;
+     setLoading(true);
+     setConnectingId(id);
+-    setConnectStage('Connecting...');
++    setConnectStage('Conectando…');
+     setConnectError('');
+     try {
+       const resp = req === null ? null : await connectSource(id, req);
+@@ -1078,7 +1078,7 @@ function DataSourcesSection() {
+         <section>
+           <div className="hud-label mb-2 flex items-center gap-2">
+             <span style={{ display: 'inline-block', width: 6, height: 6, borderRadius: 999, background: 'var(--color-success)' }} />
+-            Connected · {connected.length}
++            Conectadas · {connected.length}
+           </div>
+           <div className="flex flex-col gap-2">
+           {connected.map((c) => {
+@@ -1135,7 +1135,7 @@ function DataSourcesSection() {
+                   >
+                     {disconnectingId === c.connector_id
+                       ? sync?.state === 'stopping' ? 'Cleaning up…' : 'Disconnecting…'
+-                      : sync?.state === 'stopping' ? 'Finish disconnect' : 'Disconnect'}
++                      : sync?.state === 'stopping' ? 'Finish disconnect' : 'Desconectar'}
+                   </button>
+                 </div>
+               </div>
+@@ -1150,7 +1150,7 @@ function DataSourcesSection() {
+         <section>
+           <div className="hud-label mb-2 flex items-center gap-2">
+             <span style={{ display: 'inline-block', width: 6, height: 6, borderRadius: 999, background: 'var(--color-text-tertiary)' }} />
+-            Available · {notConnected.length}
++            Disponibles · {notConnected.length}
+           </div>
+           <div className="grid grid-cols-2 gap-2">
+           {notConnected.map((c) => {
+@@ -1180,11 +1180,11 @@ function DataSourcesSection() {
+                       {meta?.display_name ?? c.display_name}
+                     </div>
+                     <div style={{ fontSize: 11, color: 'var(--color-text-tertiary)', marginTop: 2 }}>
+-                      {meta?.description ?? 'Not connected'}
++                      {meta?.description ?? 'Sin conectar'}
+                     </div>
+                   </div>
+                   <span style={{ color: 'var(--color-text-secondary)', fontSize: 12, fontWeight: 500 }}>
+-                    {isExpanded ? '× Close' : '+ Add'}
++                    {isExpanded ? '× Cerrar' : '+ Añadir'}
+                   </span>
+                 </div>
+ 
+@@ -1628,7 +1628,7 @@ function SendBlueSection({
+           </div>
+         </div>
+         <span style={{ color: 'var(--color-accent-purple)', fontSize: 11, fontWeight: 500 }}>
+-          {step >= 0 ? 'Set Up' : '+ Add'}
++          {step >= 0 ? 'Configurar' : '+ Añadir'}
+         </span>
+       </div>
+ 
+@@ -1692,7 +1692,7 @@ function SendBlueSection({
+                   cursor: 'pointer', fontWeight: 600,
+                   opacity: loading || !steps[step]?.canAdvance ? 0.5 : 1,
+                 }}
+-              >{loading ? 'Connecting...' : 'Connect'}</button>
++              >{loading ? 'Conectando…' : 'Conectar'}</button>
+             )}
+           </div>
+         </div>
+@@ -1810,7 +1810,7 @@ function MessagingSection({ agentId }: { agentId: string }) {
+                     color: 'var(--color-on-accent)', border: 'none', borderRadius: 5,
+                     cursor: 'pointer', fontWeight: 600,
+                   }}
+-                >{isSetup ? 'Cancel' : 'Set Up'}</button>
++                >{isSetup ? 'Cancelar' : 'Set Up'}</button>
+               )}
+             </div>
+ 
+@@ -1900,7 +1900,7 @@ function MessagingSection({ agentId }: { agentId: string }) {
+                     cursor: 'pointer', fontWeight: 600,
+                     opacity: loading || !canConnect ? 0.5 : 1, marginTop: 4,
+                   }}
+-                >{loading ? 'Connecting...' : 'Connect'}</button>
++                >{loading ? 'Conectando…' : 'Conectar'}</button>
+               </div>
+             )}
+           </div>
+@@ -2071,7 +2071,7 @@ function MemorySection() {
+                   </span>
+                 </div>
+               ) : (
+-                <p className="text-xs mt-0.5" style={{ color: 'var(--color-text-tertiary)' }}>Connecting...</p>
++                <p className="text-xs mt-0.5" style={{ color: 'var(--color-text-tertiary)' }}>Conectando…</p>
+               )}
+             </div>
+           </div>
+@@ -2333,9 +2333,9 @@ export function DataSourcesPage() {
+   }, [activeTab, firstAgent, creatingAgent, ensureAgent]);
+ 
+   const tabs = [
+-    { id: 'sources' as const, label: 'Data Sources', icon: Database },
+-    { id: 'messaging' as const, label: 'Messaging Channels', icon: MessageSquare },
+-    { id: 'memory' as const, label: 'Memory', icon: Brain },
++    { id: 'sources' as const, label: 'Fuentes', icon: Database },
++    { id: 'messaging' as const, label: 'Mensajería', icon: MessageSquare },
++    { id: 'memory' as const, label: 'Documentos', icon: Brain },
+   ];
+ 
+   return (
+@@ -2343,10 +2343,10 @@ export function DataSourcesPage() {
+       <div className="max-w-5xl mx-auto">
+       <header className="mb-6">
+         <h1 className="text-lg font-semibold" style={{ color: 'var(--color-text)' }}>
+-          Data Sources, Channels &amp; Memory
++          Conexiones
+         </h1>
+         <p className="text-sm mt-2 max-w-2xl" style={{ color: 'var(--color-text-secondary)' }}>
+-          Connect personal data so the assistant can search across everything, and set up messaging channels to chat from your phone.
++          Fuentes externas en las que JARVIS puede buscar. Los datos se guardan en este ordenador. Las de Apple solo funcionan en un Mac.
+         </p>
+       </header>
+ 
+diff --git a/frontend/src/pages/EquipoPage.tsx b/frontend/src/pages/EquipoPage.tsx
+new file mode 100644
+index 0000000..73c34fe
+--- /dev/null
++++ b/frontend/src/pages/EquipoPage.tsx
+@@ -0,0 +1,63 @@
++import { Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
++import { Discos, Medidas, Modelos } from '../components/Jarvis/Medidas';
++import { Aviso, Pagina, Tarjeta } from '../components/Jarvis/Pagina';
++import { useEstado } from '../lib/jarvis';
++
++const SERIES = [
++  { clave: 'CPU', color: 'var(--color-accent)' },
++  { clave: 'RAM', color: 'var(--color-accent-amber)' },
++  { clave: 'Gráfica', color: 'var(--color-accent-purple)' },
++];
++
++export function EquipoPage() {
++  const { estado, historia, fallo } = useEstado(2000);
++  const puntos = historia.map((e) => ({
++    hora: new Date(e.momento * 1000).toLocaleTimeString('es-ES'),
++    CPU: e.cpu.uso,
++    RAM: e.ram.porcentaje,
++    Gráfica: e.gpus[0]?.uso ?? null,
++  }));
++
++  return (
++    <Pagina titulo="Equipo" texto="Lo que está pasando ahora en este ordenador. Se actualiza cada 2 segundos.">
++      {fallo && <Aviso>El servidor no responde.</Aviso>}
++      {!estado && !fallo && <p className="text-sm" style={{ color: 'var(--color-text-secondary)' }}>Midiendo…</p>}
++      {estado && (
++        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
++          <Tarjeta titulo="Procesador, memoria y gráfica"><Medidas estado={estado} /></Tarjeta>
++          <div className="flex flex-col gap-4">
++            <Tarjeta titulo="Modelo en memoria"><Modelos estado={estado} /></Tarjeta>
++            <Tarjeta titulo="Discos"><Discos estado={estado} /></Tarjeta>
++          </div>
++          <div className="md:col-span-2">
++            <Tarjeta titulo="Últimos 2 minutos (%)">
++              <div className="flex gap-4 mb-3 text-xs" style={{ color: 'var(--color-text-secondary)' }}>
++                {SERIES.map((s) => (
++                  <span key={s.clave} className="flex items-center gap-1.5">
++                    <span className="w-3 h-0.5 rounded" style={{ background: s.color }} />
++                    {s.clave}
++                  </span>
++                ))}
++              </div>
++              <div style={{ height: 180 }}>
++                <ResponsiveContainer width="100%" height="100%">
++                  <LineChart data={puntos} margin={{ top: 4, right: 8, bottom: 0, left: -20 }}>
++                    <XAxis dataKey="hora" tick={{ fontSize: 11, fill: 'var(--color-text-secondary)' }} minTickGap={60} stroke="var(--color-border)" />
++                    <YAxis domain={[0, 100]} tick={{ fontSize: 11, fill: 'var(--color-text-secondary)' }} stroke="var(--color-border)" />
++                    <Tooltip
++                      formatter={(v) => `${Math.round(Number(v))} %`}
++                      contentStyle={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 8, fontSize: 12 }}
++                    />
++                    {SERIES.map((s) => (
++                      <Line key={s.clave} dataKey={s.clave} stroke={s.color} strokeWidth={2} dot={false} isAnimationActive={false} />
++                    ))}
++                  </LineChart>
++                </ResponsiveContainer>
++              </div>
++            </Tarjeta>
++          </div>
++        </div>
++      )}
++    </Pagina>
++  );
++}
+diff --git a/frontend/src/pages/LogsPage.tsx b/frontend/src/pages/LogsPage.tsx
+index 29b7308..12afc88 100644
+--- a/frontend/src/pages/LogsPage.tsx
++++ b/frontend/src/pages/LogsPage.tsx
+@@ -35,7 +35,7 @@ export function LogsPage() {
+         <header className="mb-6 shrink-0">
+           <div className="flex items-center justify-between gap-3">
+             <h1 className="text-lg font-semibold" style={{ color: 'var(--color-text)' }}>
+-              Logs
++              Registros
+             </h1>
+             <div className="flex items-center gap-2">
+               <span className="text-xs" style={{ color: 'var(--color-text-tertiary)' }}>
+@@ -46,19 +46,19 @@ export function LogsPage() {
+                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer"
+                 style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text-secondary)', border: '1px solid var(--color-border)' }}
+               >
+-                <Copy size={12} /> Copy All
++                <Copy size={12} /> Copiar todo
+               </button>
+               <button
+                 onClick={clearLogs}
+                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer"
+                 style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text-secondary)', border: '1px solid var(--color-border)' }}
+               >
+-                <Trash2 size={12} /> Clear
++                <Trash2 size={12} /> Vaciar
+               </button>
+             </div>
+           </div>
+           <p className="text-sm mt-2 max-w-2xl" style={{ color: 'var(--color-text-secondary)' }}>
+-            Recent activity — chat events, model switches, tool calls, and system messages from this session.
++            Detalle técnico de esta sesión: mensajes, cambios de modelo, herramientas y avisos.
+           </p>
+         </header>
+ 
+@@ -69,7 +69,7 @@ export function LogsPage() {
+         >
+           {logEntries.length === 0 ? (
+             <div className="text-center py-12" style={{ color: 'var(--color-text-tertiary)' }}>
+-              No log entries yet. Logs appear as you chat, switch models, and interact with the app.
++              Nada todavía. Se irá llenando según uses la aplicación.
+             </div>
+           ) : (
+             logEntries.map((entry, i) => (
+diff --git a/frontend/src/pages/MemoriaPage.tsx b/frontend/src/pages/MemoriaPage.tsx
+new file mode 100644
+index 0000000..2c25c8b
+--- /dev/null
++++ b/frontend/src/pages/MemoriaPage.tsx
+@@ -0,0 +1,86 @@
++import { Trash2 } from 'lucide-react';
++import { useCallback, useEffect, useState } from 'react';
++import { Aviso, Pagina } from '../components/Jarvis/Pagina';
++import { borrarRecuerdo, fecha, leerRecuerdos, type Recuerdo } from '../lib/jarvis';
++
++export function MemoriaPage() {
++  const [recuerdos, setRecuerdos] = useState<Recuerdo[] | null>(null);
++  const [error, setError] = useState('');
++  const [porBorrar, setPorBorrar] = useState('');
++
++  const cargar = useCallback(
++    () => leerRecuerdos().then(setRecuerdos, () => setError('No se han podido leer los recuerdos.')),
++    [],
++  );
++  useEffect(() => { void cargar(); }, [cargar]);
++
++  const borrar = async (id: string) => {
++    setError('');
++    try {
++      await borrarRecuerdo(id);
++    } catch {
++      setError('No se ha podido borrar. Puede que ya no existiera.');
++    }
++    setPorBorrar('');
++    await cargar();
++  };
++
++  return (
++    <Pagina
++      titulo="Memoria"
++      texto="Lo que JARVIS ha aprendido de ti en las conversaciones y usa en las siguientes. Se guarda solo en este ordenador."
++    >
++      {error && <Aviso>{error}</Aviso>}
++      {recuerdos?.length === 0 && (
++        <p className="text-sm" style={{ color: 'var(--color-text-secondary)' }}>
++          Todavía no recuerda nada. Cuéntale algo sobre ti en el chat, por ejemplo: «prefiero respuestas cortas».
++        </p>
++      )}
++      <ul className="flex flex-col gap-2">
++        {recuerdos?.map((r) => (
++          <li
++            key={r.id}
++            className="flex items-center gap-4 rounded-lg px-4 py-3"
++            style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)' }}
++          >
++            <div className="flex-1 min-w-0">
++              <p className="text-sm break-words" style={{ color: 'var(--color-text)' }}>{r.texto}</p>
++              <p className="text-xs mt-1" style={{ color: 'var(--color-text-secondary)' }}>
++                {fecha(r.creado)}
++                {!r.en_uso && ' · Apartado: parece contener instrucciones, así que no se usa'}
++              </p>
++            </div>
++            {porBorrar === r.id ? (
++              <div className="flex gap-2 shrink-0 text-xs">
++                <button
++                  onClick={() => void borrar(r.id)}
++                  className="px-3 py-1.5 rounded-md cursor-pointer font-medium"
++                  style={{ background: 'var(--color-error)', color: 'var(--color-on-accent)' }}
++                >
++                  Borrar
++                </button>
++                <button
++                  onClick={() => setPorBorrar('')}
++                  className="px-3 py-1.5 rounded-md cursor-pointer"
++                  style={{ border: '1px solid var(--color-border)', color: 'var(--color-text)' }}
++                >
++                  Cancelar
++                </button>
++              </div>
++            ) : (
++              <button
++                onClick={() => setPorBorrar(r.id)}
++                className="p-2 rounded-md cursor-pointer shrink-0"
++                style={{ color: 'var(--color-text-secondary)' }}
++                title="Olvidar"
++                aria-label={`Olvidar: ${r.texto}`}
++              >
++                <Trash2 size={16} />
++              </button>
++            )}
++          </li>
++        ))}
++      </ul>
++    </Pagina>
++  );
++}
+diff --git a/frontend/src/pages/SettingsPage.memory.test.tsx b/frontend/src/pages/SettingsPage.memory.test.tsx
+index 22f12ff..16eddc7 100644
+--- a/frontend/src/pages/SettingsPage.memory.test.tsx
++++ b/frontend/src/pages/SettingsPage.memory.test.tsx
+@@ -22,11 +22,11 @@ describe('Settings memory status', () => {
+     );
+ 
+     expect(failed).toContain('Missing Authorization header (HTTP 401)');
+-    expect(failed).toContain('Retry');
+-    expect(failed).toContain('Unavailable');
++    expect(failed).toContain('Reintentar');
++    expect(failed).toContain('No disponible');
+     expect(failed).not.toContain('Unable to reach memory service');
+-    expect(recovered).toContain('sqlite backend — 3 entries');
+-    expect(recovered).not.toContain('Retry');
++    expect(recovered).toContain('sqlite: 3 fragmentos');
++    expect(recovered).not.toContain('Reintentar');
+     expect(recovered).not.toContain('Missing Authorization header');
+   });
+ 
+@@ -38,8 +38,8 @@ describe('Settings memory status', () => {
+       />,
+     );
+ 
+-    expect(html).toContain('Memory is not configured');
+-    expect(html).toContain('Not configured');
+-    expect(html).not.toContain('0 entries');
++    expect(html).toContain('Sin configurar');
++    expect(html).toContain('Sin configurar');
++    expect(html).not.toContain('0 fragmentos');
+   });
+ });
+diff --git a/frontend/src/pages/SettingsPage.tsx b/frontend/src/pages/SettingsPage.tsx
+index 716f3c3..b513dac 100644
+--- a/frontend/src/pages/SettingsPage.tsx
++++ b/frontend/src/pages/SettingsPage.tsx
+@@ -48,7 +48,7 @@ function OllamaModelList() {
+       .then(data => setModels((data.models || []).map((m: any) => ({ name: m.name, size: m.size }))))
+       .catch(() => setModels([]));
+   }, []);
+-  if (models.length === 0) return <span className="text-xs" style={{ color: 'var(--color-text-tertiary)' }}>No models loaded</span>;
++  if (models.length === 0) return <span className="text-xs" style={{ color: 'var(--color-text-tertiary)' }}>No hay modelos</span>;
+   return (
+     <div className="flex flex-wrap gap-1">
+       {models.map(m => (
+@@ -118,7 +118,7 @@ function ApiKeyInput({
+       window.dispatchEvent(new Event(CLOUD_KEY_STATUS_CHANGED));
+       setTimeout(() => setSaved(false), 2000);
+     } catch (e: any) {
+-      setError(e?.message || 'Failed to save API key');
++      setError(e?.message || 'No se ha podido guardar la clave');
+     }
+   };
+ 
+@@ -138,7 +138,7 @@ function ApiKeyInput({
+       window.dispatchEvent(new Event(CLOUD_KEY_STATUS_CHANGED));
+       setTimeout(() => setSaved(false), 2000);
+     } catch (e: any) {
+-      setError(e?.message || 'Failed to remove API key');
++      setError(e?.message || 'No se ha podido quitar la clave');
+     }
+   };
+ 
+@@ -149,7 +149,7 @@ function ApiKeyInput({
+         value={value}
+         onChange={e => setValue(e.target.value)}
+         onBlur={() => { if (value.trim()) void save(value); }}
+-        placeholder={hasKey ? (desktopKeyStorage ? 'Saved in secure storage' : 'Saved by local server') : placeholder}
++        placeholder={hasKey ? (desktopKeyStorage ? 'Guardada en el almacén seguro' : 'Guardada en el servidor local') : placeholder}
+         disabled={!canManage}
+         className="w-48 px-2 py-1 rounded text-xs"
+         style={{ background: 'var(--color-bg)', border: '1px solid var(--color-border)', color: 'var(--color-text)' }} />
+@@ -159,10 +159,10 @@ function ApiKeyInput({
+           className="px-2 py-1 rounded text-[10px] cursor-pointer"
+           style={{ color: 'var(--color-error)', border: '1px solid var(--color-error)' }}
+         >
+-          Remove
++          Quitar
+         </button>
+       )}
+-      {saved && <span className="text-[10px]" style={{ color: 'var(--color-success)' }}>Saved</span>}
++      {saved && <span className="text-[10px]" style={{ color: 'var(--color-success)' }}>Guardado</span>}
+       {error && <span className="text-[10px]" style={{ color: 'var(--color-error)' }}>{error}</span>}
+     </div>
+   );
+@@ -246,20 +246,20 @@ export function MemoryStatusRow({
+   const description = status.kind === 'error'
+     ? status.message
+     : status.kind === 'loading'
+-      ? 'Checking memory backend...'
++      ? 'Comprobando…'
+       : stats?.backend === 'none'
+-        ? 'Memory is not configured'
+-        : `${stats?.backend} backend — ${stats?.entries} entries`;
++        ? 'Sin configurar'
++        : `${stats?.backend}: ${stats?.entries} fragmentos`;
+   const label = status.kind === 'loading'
+-    ? 'Checking...'
++    ? 'Comprobando…'
+     : stats?.backend === 'none'
+-      ? 'Not configured'
++      ? 'Sin configurar'
+       : stats
+-        ? `${stats.entries} entries`
+-        : 'Unavailable';
++        ? `${stats.entries} fragmentos`
++        : 'No disponible';
+ 
+   return (
+-    <SettingRow label="Memory status" description={description}>
++    <SettingRow label="Estado" description={description}>
+       <div className="flex items-center gap-2">
+         <Brain size={14} style={{ color: stats && stats.backend !== 'none' ? 'var(--color-accent)' : 'var(--color-text-tertiary)' }} />
+         <span className="text-xs whitespace-nowrap" style={{ color: 'var(--color-text-secondary)' }}>
+@@ -272,7 +272,7 @@ export function MemoryStatusRow({
+             className="text-xs underline cursor-pointer whitespace-nowrap"
+             style={{ color: 'var(--color-accent)' }}
+           >
+-            Retry
++            Reintentar
+           </button>
+         )}
+       </div>
+@@ -281,9 +281,9 @@ export function MemoryStatusRow({
+ }
+ 
+ const themeOptions: { value: ThemeMode; label: string; icon: typeof Sun }[] = [
+-  { value: 'light', label: 'Light', icon: Sun },
+-  { value: 'dark', label: 'Dark', icon: Moon },
+-  { value: 'system', label: 'System', icon: Monitor },
++  { value: 'light', label: 'Claro', icon: Sun },
++  { value: 'dark', label: 'Oscuro', icon: Moon },
++  { value: 'system', label: 'Del sistema', icon: Monitor },
+ ];
+ 
+ export function SettingsPage() {
+@@ -359,9 +359,9 @@ export function SettingsPage() {
+       } else {
+         await setInferenceSource({ kind: 'ollama' });
+       }
+-      setSrcMsg('Saved — restart the app to apply.');
++      setSrcMsg('Guardado. Reinicia para aplicarlo.');
+     } catch (e: any) {
+-      setSrcMsg(e?.message ?? 'Failed to save.');
++      setSrcMsg(e?.message ?? 'No se ha podido guardar.');
+     }
+   }, [srcKind, customHost, customModel, customEngine, customKey]);
+ 
+@@ -461,26 +461,26 @@ export function SettingsPage() {
+         <header className="mb-6">
+           <div className="flex items-center justify-between gap-3">
+             <h1 className="text-lg font-semibold" style={{ color: 'var(--color-text)' }}>
+-              Settings
++              Ajustes
+             </h1>
+             {saved && (
+               <span className="flex items-center gap-1 text-xs px-2 py-1 rounded-full" style={{
+                 background: 'var(--color-accent-subtle)',
+                 color: 'var(--color-success)',
+               }}>
+-                <Check size={12} /> Saved
++                <Check size={12} /> Guardado
+               </span>
+             )}
+           </div>
+           <p className="text-sm mt-2 max-w-2xl" style={{ color: 'var(--color-text-secondary)' }}>
+-            App preferences — appearance, model defaults, keyboard shortcuts, and data management.
++            Aspecto, conexión, modelos, voz y datos. Los permisos de las herramientas se cambian en config\jarvis.toml.
+           </p>
+         </header>
+ 
+         <div className="flex flex-col gap-4">
+           {/* Appearance */}
+-          <Section title="Appearance">
+-            <SettingRow label="Theme" description="Choose how OpenJarvis looks">
++          <Section title="Aspecto">
++            <SettingRow label="Tema" description="Colores de la aplicación">
+               <div className="flex gap-1 p-0.5 rounded-lg" style={{ background: 'var(--color-bg-secondary)' }}>
+                 {themeOptions.map((opt) => {
+                   const isActive = settings.theme === opt.value;
+@@ -502,7 +502,7 @@ export function SettingsPage() {
+                 })}
+               </div>
+             </SettingRow>
+-            <SettingRow label="Font size">
++            <SettingRow label="Tamaño del texto">
+               <select
+                 value={settings.fontSize}
+                 onChange={(e) => { updateSettings({ fontSize: e.target.value as any }); showSaved(); }}
+@@ -513,17 +513,17 @@ export function SettingsPage() {
+                   border: '1px solid var(--color-border)',
+                 }}
+               >
+-                <option value="small">Small</option>
+-                <option value="default">Default</option>
+-                <option value="large">Large</option>
++                <option value="small">Pequeño</option>
++                <option value="default">Normal</option>
++                <option value="large">Grande</option>
+               </select>
+             </SettingRow>
+             <SettingRow
+-              label="Time zone"
+-              description={`Dates and times in answers use this zone. Now: ${resolveTimeZone(settings.timeZone)} (${utcOffsetLabel(resolveTimeZone(settings.timeZone))})`}
++              label="Zona horaria"
++              description={`La de las fechas y horas de las respuestas. Ahora: ${resolveTimeZone(settings.timeZone)} (${utcOffsetLabel(resolveTimeZone(settings.timeZone))})`}
+             >
+               <select
+-                aria-label="Time zone"
++                aria-label="Zona horaria"
+                 value={settings.timeZone}
+                 onChange={(e) => { updateSettings({ timeZone: e.target.value }); showSaved(); }}
+                 className="text-sm px-3 py-1.5 rounded-lg outline-none cursor-pointer max-w-[14rem]"
+@@ -533,7 +533,7 @@ export function SettingsPage() {
+                   border: '1px solid var(--color-border)',
+                 }}
+               >
+-                <option value="">Automatic ({deviceTimeZone()})</option>
++                <option value="">Automática ({deviceTimeZone()})</option>
+                 {timeZones.map((zone) => (
+                   <option key={zone} value={zone}>{zone}</option>
+                 ))}
+@@ -542,19 +542,19 @@ export function SettingsPage() {
+           </Section>
+ 
+           {/* Connection */}
+-          <Section title="Connection">
+-            <SettingRow label="Server status" description={serverInfo ? `${serverInfo.engine} / ${serverInfo.model}` : 'Not connected'}>
++          <Section title="Conexión">
++            <SettingRow label="Servidor" description={serverInfo ? `${serverInfo.engine} / ${serverInfo.model}` : 'Sin conexión'}>
+               <div className="flex items-center gap-2">
+                 <span
+                   className="w-2 h-2 rounded-full"
+                   style={{ background: healthy === true ? 'var(--color-success)' : healthy === false ? 'var(--color-error)' : 'var(--color-text-tertiary)' }}
+                 />
+                 <span className="text-xs" style={{ color: 'var(--color-text-secondary)' }}>
+-                  {healthy === true ? 'Connected' : healthy === false ? 'Disconnected' : 'Checking...'}
++                  {healthy === true ? 'Conectado' : healthy === false ? 'Desconectado' : 'Comprobando…'}
+                 </span>
+               </div>
+             </SettingRow>
+-            <SettingRow label="API URL" description="Set if backend runs on a different port or host">
++            <SettingRow label="Dirección del servidor" description="Solo si el servidor está en otro puerto u otro equipo">
+               <input
+                 type="text"
+                 value={settings.apiUrl}
+@@ -568,7 +568,7 @@ export function SettingsPage() {
+                 }}
+               />
+             </SettingRow>
+-            <SettingRow label="API key" description="Required only if the server was started with an API key">
++            <SettingRow label="Clave" description="Solo si el servidor se arrancó con clave">
+               <input
+                 type="password"
+                 value={settings.apiKey}
+@@ -586,26 +586,26 @@ export function SettingsPage() {
+           </Section>
+ 
+           {/* Inference source */}
+-          <Section title="Inference source">
+-            <SettingRow label="Source" description="Where the app runs models. Applies after restart.">
++          <Section title="Origen de los modelos">
++            <SettingRow label="Origen" description="Dónde se ejecutan. Se aplica al reiniciar.">
+               <select
+                 value={srcKind}
+                 onChange={(e) => { setSrcKind(e.target.value as InferenceSource['kind']); setSrcMsg(''); }}
+                 className="text-sm px-3 py-1.5 rounded-lg outline-none w-56"
+                 style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }}
+               >
+-                <option value="ollama">Bundled Ollama (default)</option>
+-                <option value="custom">Custom OpenAI-compatible server</option>
++                <option value="ollama">Ollama en este equipo</option>
++                <option value="custom">Otro servidor compatible con OpenAI</option>
+               </select>
+             </SettingRow>
+             {srcKind === 'custom' && (
+               <>
+-                <SettingRow label="Server URL" description="e.g. LM Studio: http://localhost:1234/v1">
++                <SettingRow label="Dirección" description="e.g. LM Studio: http://localhost:1234/v1">
+                   <input type="text" value={customHost} onChange={(e) => { setCustomHost(e.target.value); setSrcMsg(''); }} placeholder="http://localhost:1234/v1"
+                     className="text-sm px-3 py-1.5 rounded-lg outline-none w-56"
+                     style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }} />
+                 </SettingRow>
+-                <SettingRow label="Model" description="Model id served by your endpoint">
++                <SettingRow label="Modelo" description="Model id served by your endpoint">
+                   <input type="text" value={customModel} onChange={(e) => { setCustomModel(e.target.value); setSrcMsg(''); }} placeholder="qwen2.5-7b-instruct"
+                     className="text-sm px-3 py-1.5 rounded-lg outline-none w-56"
+                     style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }} />
+@@ -632,20 +632,20 @@ export function SettingsPage() {
+               <button onClick={saveSource}
+                 className="text-sm px-3 py-1.5 rounded-lg outline-none cursor-pointer"
+                 style={{ background: 'var(--color-accent, var(--color-bg-tertiary))', color: 'var(--color-text)', border: '1px solid var(--color-border)' }}>
+-                Save inference source
++                Guardar origen
+               </button>
+             </SettingRow>
+           </Section>
+ 
+           {/* Models */}
+-          <Section title="Models">
+-            <SettingRow label="Local models (Ollama)" description="Models available for local inference">
++          <Section title="Modelos">
++            <SettingRow label="Modelos locales (Ollama)" description="Los que hay instalados en este equipo">
+               <OllamaModelList />
+             </SettingRow>
+             <div className="text-xs mt-2 px-1" style={{ color: 'var(--color-text-tertiary)' }}>
+-              Run <code className="px-1 py-0.5 rounded text-[11px]" style={{ background: 'var(--color-bg-tertiary)' }}>ollama pull &lt;model-name&gt;</code> in your terminal to add more models
++              Ejecuta <code className="px-1 py-0.5 rounded text-[11px]" style={{ background: 'var(--color-bg-tertiary)' }}>ollama pull &lt;model-name&gt;</code> en una terminal para añadir otro
+             </div>
+-            <SettingRow label="Cloud providers" description="Green dot means API key is configured">
++            <SettingRow label="Proveedores en la nube" description="Punto verde: hay clave configurada">
+               <div className="flex flex-wrap gap-3">
+                 <CloudProviderStatus label="OpenAI" keyName="OPENAI_API_KEY" />
+                 <CloudProviderStatus label="Anthropic" keyName="ANTHROPIC_API_KEY" />
+@@ -661,13 +661,13 @@ export function SettingsPage() {
+             <SettingRow label="OpenAI" description="GPT-4, GPT-3.5, etc.">
+               <ApiKeyInput keyName="OPENAI_API_KEY" placeholder="sk-..." />
+             </SettingRow>
+-            <SettingRow label="Anthropic" description="Claude models">
++            <SettingRow label="Anthropic" description="Modelos Claude">
+               <ApiKeyInput keyName="ANTHROPIC_API_KEY" placeholder="sk-ant-..." />
+             </SettingRow>
+-            <SettingRow label="Google" description="Gemini models">
++            <SettingRow label="Google" description="Modelos Gemini">
+               <ApiKeyInput keyName="GEMINI_API_KEY" placeholder="AI..." />
+             </SettingRow>
+-            <SettingRow label="OpenRouter" description="Multi-provider routing">
++            <SettingRow label="OpenRouter" description="Varios proveedores">
+               <ApiKeyInput keyName="OPENROUTER_API_KEY" placeholder="sk-or-..." />
+             </SettingRow>
+             <SettingRow label="Atlas Cloud" description="Models routed through Atlas Cloud">
+@@ -676,16 +676,16 @@ export function SettingsPage() {
+           </Section>
+ 
+           {/* Tools */}
+-          <Section title="Tools">
+-            <SettingRow label="Web Search" description="Tavily key for web search tool">
++          <Section title="Herramientas">
++            <SettingRow label="Búsqueda web" description="Clave de Tavily (opcional)">
+               <ApiKeyInput keyName="TAVILY_API_KEY" placeholder="tvly-..." toolName="web_search" />
+             </SettingRow>
+           </Section>
+ 
+           {/* Memory */}
+-          <Section title="Memory">
++          <Section title="Documentos">
+             <MemoryStatusRow status={memoryStatus} onRetry={() => { void refreshMemoryStatus(); }} />
+-            <SettingRow label="Use memory context" description="Automatically inject relevant memories into conversations">
++            <SettingRow label="Usar documentos indexados" description="Añade a las conversaciones los fragmentos que vengan al caso">
+               <button
+                 onClick={() => {
+                   const next = !memoryEnabled;
+@@ -707,7 +707,7 @@ export function SettingsPage() {
+                 />
+               </button>
+             </SettingRow>
+-            <SettingRow label="Memory backend" description="Which retrieval engine to use">
++            <SettingRow label="Motor de búsqueda" description="Cómo se buscan los fragmentos">
+               <select
+                 value={memoryBackend}
+                 onChange={(e) => {
+@@ -729,7 +729,7 @@ export function SettingsPage() {
+                 <option value="hybrid">hybrid</option>
+               </select>
+             </SettingRow>
+-            <SettingRow label="Results to inject" description={`${memoryTopK}`}>
++            <SettingRow label="Fragmentos por mensaje" description={`${memoryTopK}`}>
+               <input
+                 type="range"
+                 min="1"
+@@ -745,7 +745,7 @@ export function SettingsPage() {
+                 className="w-32 cursor-pointer accent-[var(--color-accent)]"
+               />
+             </SettingRow>
+-            <SettingRow label="Min relevance score" description={`${memoryMinScore}`}>
++            <SettingRow label="Relevancia mínima" description={`${memoryMinScore}`}>
+               <input
+                 type="range"
+                 min="0"
+@@ -761,7 +761,7 @@ export function SettingsPage() {
+                 className="w-32 cursor-pointer accent-[var(--color-accent)]"
+               />
+             </SettingRow>
+-            <SettingRow label="Max context tokens" description={`${memoryMaxTokens}`}>
++            <SettingRow label="Máximo de tokens" description={`${memoryMaxTokens}`}>
+               <input
+                 type="range"
+                 min="256"
+@@ -780,8 +780,8 @@ export function SettingsPage() {
+           </Section>
+ 
+           {/* Model defaults */}
+-          <Section title="Model Defaults">
+-            <SettingRow label="Temperature" description={`${settings.temperature}`}>
++          <Section title="Respuestas">
++            <SettingRow label="Temperatura" description={`${settings.temperature}`}>
+               <input
+                 type="range"
+                 min="0"
+@@ -792,7 +792,7 @@ export function SettingsPage() {
+                 className="w-32 cursor-pointer accent-[var(--color-accent)]"
+               />
+             </SettingRow>
+-            <SettingRow label="Max tokens" description={`${settings.maxTokens}`}>
++            <SettingRow label="Longitud máxima (tokens)" description={`${settings.maxTokens}`}>
+               <input
+                 type="range"
+                 min="256"
+@@ -806,8 +806,8 @@ export function SettingsPage() {
+           </Section>
+ 
+           {/* Speech */}
+-          <Section title="Speech">
+-            <SettingRow label="Speech-to-Text" description="Enable microphone input for voice dictation">
++          <Section title="Voz">
++            <SettingRow label="Dictar" description="Permite escribir hablando al micrófono">
+               <button
+                 onClick={() => { updateSettings({ speechEnabled: !settings.speechEnabled }); showSaved(); }}
+                 className="relative w-11 h-6 rounded-full transition-colors cursor-pointer"
+@@ -824,7 +824,7 @@ export function SettingsPage() {
+                 />
+               </button>
+             </SettingRow>
+-            <SettingRow label="Text-to-Speech" description="Show a read-aloud button on assistant replies">
++            <SettingRow label="Leer en voz alta" description="Añade un botón para escuchar cada respuesta">
+               <button
+                 onClick={() => { updateSettings({ voiceOutputEnabled: !settings.voiceOutputEnabled }); showSaved(); }}
+                 className="relative w-11 h-6 rounded-full transition-colors cursor-pointer"
+@@ -841,7 +841,7 @@ export function SettingsPage() {
+                 />
+               </button>
+             </SettingRow>
+-            <SettingRow label="Speak replies automatically" description="Read every assistant reply aloud as soon as it finishes">
++            <SettingRow label="Leer siempre" description="Lee cada respuesta en cuanto termina">
+               <button
+                 onClick={() => { updateSettings({ voiceAutoplay: !settings.voiceAutoplay }); showSaved(); }}
+                 disabled={!settings.voiceOutputEnabled}
+@@ -861,7 +861,7 @@ export function SettingsPage() {
+                 />
+               </button>
+             </SettingRow>
+-            <SettingRow label="Voice" description="Backend and voice used for spoken replies">
++            <SettingRow label="Voz" description="Motor y voz con los que habla">
+               <div className="flex items-center gap-2">
+                 <span
+                   className="w-2 h-2 rounded-full"
+@@ -870,13 +870,13 @@ export function SettingsPage() {
+                   }}
+                 />
+                 <span className="text-xs" style={{ color: 'var(--color-text-secondary)' }}>
+-                  {ttsBackend === null ? 'Checking...'
++                  {ttsBackend === null ? 'Comprobando…'
+                     : ttsBackend.available ? `${ttsBackend.backend}${ttsBackend.voice_id ? ` / ${ttsBackend.voice_id}` : ''}`
+-                    : 'Not configured'}
++                    : 'Sin configurar'}
+                 </span>
+               </div>
+             </SettingRow>
+-            <SettingRow label="Backend status" description="Requires Whisper, Deepgram, or another speech backend">
++            <SettingRow label="Reconocimiento de voz" description="Necesita Whisper u otro motor">
+               <div className="flex items-center gap-2">
+                 <span
+                   className="w-2 h-2 rounded-full"
+@@ -887,9 +887,9 @@ export function SettingsPage() {
+                   }}
+                 />
+                 <span className="text-xs" style={{ color: 'var(--color-text-secondary)' }}>
+-                  {speechBackendAvailable === null ? 'Checking...'
+-                    : speechBackendAvailable ? 'Available'
+-                    : 'Not configured'}
++                  {speechBackendAvailable === null ? 'Comprobando…'
++                    : speechBackendAvailable ? 'Disponible'
++                    : 'Sin configurar'}
+                 </span>
+               </div>
+             </SettingRow>
+@@ -902,8 +902,8 @@ export function SettingsPage() {
+           </Section>
+ 
+           {/* Data */}
+-          <Section title="Data">
+-            <SettingRow label="Conversations" description={`${conversations.length} stored locally`}>
++          <Section title="Datos">
++            <SettingRow label="Conversaciones" description={`${conversations.length} guardadas en este navegador`}>
+               <div className="flex gap-2">
+                 <button
+                   onClick={handleExport}
+@@ -912,7 +912,7 @@ export function SettingsPage() {
+                   onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--color-bg-tertiary)')}
+                   onMouseLeave={(e) => (e.currentTarget.style.background = 'var(--color-bg-secondary)')}
+                 >
+-                  <Download size={12} /> Export
++                  <Download size={12} /> Exportar
+                 </button>
+                 <button
+                   onClick={handleImport}
+@@ -921,11 +921,11 @@ export function SettingsPage() {
+                   onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--color-bg-tertiary)')}
+                   onMouseLeave={(e) => (e.currentTarget.style.background = 'var(--color-bg-secondary)')}
+                 >
+-                  <Upload size={12} /> Import
++                  <Upload size={12} /> Importar
+                 </button>
+               </div>
+             </SettingRow>
+-            <SettingRow label="Clear all data" description="Permanently delete all conversations">
++            <SettingRow label="Borrar todo" description="Borra todas las conversaciones, sin vuelta atrás">
+               <button
+                 onClick={handleClear}
+                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer"
+@@ -937,13 +937,13 @@ export function SettingsPage() {
+                 onMouseEnter={(e) => { if (!confirmClear) e.currentTarget.style.background = 'rgba(220,38,38,0.1)'; }}
+                 onMouseLeave={(e) => { if (!confirmClear) e.currentTarget.style.background = 'transparent'; }}
+               >
+-                <Trash2 size={12} /> {confirmClear ? 'Click again to confirm' : 'Clear'}
++                <Trash2 size={12} /> {confirmClear ? 'Pulsa otra vez para confirmar' : 'Borrar'}
+               </button>
+             </SettingRow>
+           </Section>
+ 
+           {/* Updates */}
+-          <Section title="Updates">
++          {isTauri() && <Section title="Actualizaciones">
+             <SettingRow label="Auto-update" description="Check for new desktop builds automatically every 30 minutes">
+               <button
+                 onClick={() => handleAutoUpdateToggle(!autoUpdateEnabled)}
+@@ -967,22 +967,22 @@ export function SettingsPage() {
+                 disabled={updateCheckState === 'checking'}
+               >
+                 <RefreshCw size={12} className={updateCheckState === 'checking' ? 'animate-spin' : ''} />
+-                {updateCheckState === 'checking' && 'Checking...'}
++                {updateCheckState === 'checking' && 'Comprobando…'}
+                 {updateCheckState === 'available' && 'Update available — see banner above'}
+                 {updateCheckState === 'latest' && 'Already up to date'}
+                 {updateCheckState === 'idle' && 'Check now'}
+               </button>
+             </SettingRow>
+-          </Section>
++          </Section>}
+ 
+           {/* About */}
+-          <Section title="About">
++          <Section title="Acerca de">
+             <div className="text-sm" style={{ color: 'var(--color-text-secondary)' }}>
+               <p className="mb-2">
+-                <span className="font-semibold" style={{ color: 'var(--color-text)' }}>OpenJarvis</span> — Programming abstractions for on-device AI.
++                <span className="font-semibold" style={{ color: 'var(--color-text)' }}>JARVIS</span>, construido sobre OpenJarvis (licencia Apache 2.0),
+               </p>
+               <p className="text-xs" style={{ color: 'var(--color-text-tertiary)' }}>
+-                Part of Intelligence Per Watt, a research initiative at Stanford SAIL.
++                un proyecto de investigación de Stanford.
+               </p>
+               <div className="flex gap-3 mt-3 text-xs">
+                 <a
+@@ -991,7 +991,7 @@ export function SettingsPage() {
+                   rel="noopener noreferrer"
+                   style={{ color: 'var(--color-accent)' }}
+                 >
+-                  Project site
++                  Web del proyecto
+                 </a>
+                 <a
+                   href="https://open-jarvis.github.io/OpenJarvis/"
+@@ -999,7 +999,7 @@ export function SettingsPage() {
+                   rel="noopener noreferrer"
+                   style={{ color: 'var(--color-accent)' }}
+                 >
+-                  Documentation
++                  Documentación
+                 </a>
+               </div>
+             </div>
+diff --git a/frontend/vite.config.ts b/frontend/vite.config.ts
+index 360565c..215e654 100644
+--- a/frontend/vite.config.ts
++++ b/frontend/vite.config.ts
+@@ -25,9 +25,9 @@ export default defineConfig({
+     VitePWA({
+       registerType: 'autoUpdate',
+       manifest: {
+-        name: 'OpenJarvis',
+-        short_name: 'Jarvis',
+-        description: 'On-device AI assistant',
++        name: 'JARVIS',
++        short_name: 'JARVIS',
++        description: 'Asistente personal en tu ordenador',
+         theme_color: '#161618',
+         background_color: '#161618',
+         display: 'standalone',

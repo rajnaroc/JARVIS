@@ -6,6 +6,10 @@
 [engine]
 default = "ollama"
 
+[engine.ollama]
+# Con «localhost», Windows prueba antes IPv6 y cada conexión tarda 2,1 s; así, 0,03 s.
+host = "http://127.0.0.1:11434"
+
 [intelligence]
 # 9b elegido el 12-dic-2026: honesto sobre lo que no puede hacer (el 4b prometía leer
 # ficheros sin tener herramienta). 6,7 GB: 84 % GPU / 16 % CPU, ~10-13 s por respuesta.

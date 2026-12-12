@@ -100,8 +100,4 @@ El 9 de 10 fue de la prueba: usaba el mismo agente tras un «no» y este prefiri
 
 ## 8. Roadmap
 
-| Fase | Estado |
-|---|---|
-| 1 Auditoría, 2 Instalación, 3 Core, 4 Herramientas | Hechas |
-| 5 Interfaz | **Siguiente**: compilar la web, tema JARVIS, panel del equipo, aprobaciones, borrar un recuerdo concreto |
-| 6 Voz, 7 Automatización, 8 Remoto, 9 Seguridad, 10 Versión definitiva | Pendientes |
+Al día en `docs/fase5-interfaz.md`, §6.

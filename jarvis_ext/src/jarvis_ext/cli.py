@@ -58,7 +58,10 @@ def preparar(cfg: jconfig.JarvisConfig | None = None, *, servidor: bool = False)
 
     herramientas.registrar()
     if servidor:
+        from jarvis_ext import web  # aquí: FastAPI tarda y la consola no lo necesita
+
         permisos.caducar_pendientes()
+        web.instalar(guardia)
     # En un servidor, o sin nadie delante de la consola, se pregunta por la cola de aprobaciones.
     confirmador: permisos.Confirmador = (
         permisos.ConfirmadorCola(cfg.permisos.espera_s) if servidor or not sys.stdin.isatty()
