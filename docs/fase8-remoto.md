@@ -57,7 +57,7 @@ la suya, en una cookie que la página no puede leer, y se revoca por separado.
 | `vitest` en la web | 170 pasan (antes, 167) |
 | Navegador en tamaño móvil, servidor y modelo reales, con un intermediario que imita a `tailscale serve`: vincular, código malo, chat, permiso y denegarlo, menú, revocar | Bien |
 | Con `tailscale serve` de verdad, desde este PC: vincular, web, chat, WebSocket con y sin sesión, revocar; sin acceso por la red de casa | Bien |
-| Con un móvil de verdad | **Pendiente** |
+| Con un móvil Android de verdad, por Tailscale: vincular y entrar | Bien |
 
 La prueba con el intermediario descubrió un fallo que los tests no veían: `uvicorn` cambia la IP de origen por la del
 móvil y la puerta lo rechazaba todo. Arreglado y con test.
@@ -77,6 +77,6 @@ móvil y la puerta lo rechazaba todo. Arreglado y con test.
 |---|---|
 | 1 Auditoría, 2 Instalación, 3 Core, 4 Herramientas, 5 Interfaz, 7 Automatización | Hechas |
 | 6 Voz | Hecha, a falta de probarla con micrófono |
-| 8 Remoto | Hecha y abierta en Tailscale, a falta de probarla con un móvil |
+| 8 Remoto | Hecha y en uso con un móvil Android |
 | 9 Seguridad y pruebas | **Siguiente** |
 | 10 Versión definitiva | Pendiente |
