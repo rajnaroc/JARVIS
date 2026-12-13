@@ -37,4 +37,10 @@ correctamente». Ahora:
 Límite: si el modelo dice haber hecho algo sin haber llamado a ninguna herramienta, no se detecta. El registro
 (`jarvisx auditoria`) sí dice la verdad.
 
-Pruebas: 336 tests propios, 182 de la web y `prueba_permisos.py`, 10 de 10 con el modelo real.
+Pruebas: 336 tests propios, 188 de la web y `prueba_permisos.py`, 10 de 10 con el modelo real.
+
+## Versión vieja al actualizar
+
+El navegador guarda la web, y tras actualizar JARVIS la primera apertura enseñaba la anterior. Ahora la página mira al
+abrirse si hay versión nueva y se recarga sola (`lib/actualizar.ts`), salvo que estés escribiendo o hayan pasado más de
+20 s. Comprobado en Edge con dos versiones reales: cambia a los 3 s.

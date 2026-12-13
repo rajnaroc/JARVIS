@@ -2849,6 +2849,74 @@ index 16c8b54..56be8f5 100644
    @media (prefers-reduced-motion: reduce) {
      .hud-shimmer,
      .hud-reticle::before,
+diff --git a/frontend/src/lib/actualizar.test.ts b/frontend/src/lib/actualizar.test.ts
+new file mode 100644
+index 0000000..a9a7a41
+--- /dev/null
++++ b/frontend/src/lib/actualizar.test.ts
+@@ -0,0 +1,37 @@
++import { afterEach, describe, expect, it, vi } from 'vitest';
++import { recargarSiHayVersionNueva } from './actualizar';
++
++const update = vi.fn(async () => undefined);
++
++function montar({ controlada = true, texto = '', ms = 1000 } = {}) {
++  const sw = Object.assign(new EventTarget(), {
++    controller: controlada ? {} : null, getRegistration: async () => ({ update }),
++  }) as unknown as ServiceWorkerContainer;
++  vi.stubGlobal('document', { querySelectorAll: () => [{ value: texto }] });
++  const reloj = vi.spyOn(performance, 'now').mockReturnValue(0);
++  const recargar = vi.fn();
++  recargarSiHayVersionNueva(sw, recargar);
++  reloj.mockReturnValue(ms);
++  sw.dispatchEvent(new Event('controllerchange'));
++  sw.dispatchEvent(new Event('controllerchange'));
++  return recargar;
++}
++
++describe('recargarSiHayVersionNueva', () => {
++  afterEach(() => {
++    vi.unstubAllGlobals();
++    vi.restoreAllMocks();
++  });
++
++  it('recarga una sola vez si al abrir había una versión vieja', () => expect(montar()).toHaveBeenCalledTimes(1));
++  it('mira enseguida si hay versión nueva', async () => {
++    update.mockClear();
++    montar();
++    await Promise.resolve();
++    expect(update).toHaveBeenCalledOnce();
++  });
++  it('no recarga en la primera visita', () => expect(montar({ controlada: false })).not.toHaveBeenCalled());
++  it('no recarga si estás escribiendo', () => expect(montar({ texto: 'hola' })).not.toHaveBeenCalled());
++  it('no recarga a mitad de uso', () => expect(montar({ ms: 60_000 })).not.toHaveBeenCalled());
++  it('sin service worker no falla', () => expect(() => recargarSiHayVersionNueva(undefined, () => undefined)).not.toThrow());
++});
+diff --git a/frontend/src/lib/actualizar.ts b/frontend/src/lib/actualizar.ts
+new file mode 100644
+index 0000000..98baba7
+--- /dev/null
++++ b/frontend/src/lib/actualizar.ts
+@@ -0,0 +1,19 @@
++// La web se guarda en el navegador (service worker). Tras actualizar JARVIS, la primera vez se abría la versión vieja y
++// la nueva solo se veía a la siguiente. Aquí se recarga en cuanto la nueva está lista.
++
++/** Solo al poco de abrir: más tarde podría cortar una respuesta o perder lo que estés escribiendo. */
++const MARGEN_MS = 20_000;
++
++export function recargarSiHayVersionNueva(
++  sw: ServiceWorkerContainer | undefined = navigator.serviceWorker,
++  recargar: () => void = () => window.location.reload(),
++): void {
++  if (!sw?.controller) return; // primera visita: lo que se ve ya es lo último
++  const inicio = performance.now();
++  sw.addEventListener('controllerchange', () => {
++    const escribiendo = [...document.querySelectorAll('textarea')].some((t) => t.value.trim() !== '');
++    if (performance.now() - inicio < MARGEN_MS && !escribiendo) recargar();
++  }, { once: true });
++  // Por su cuenta, el navegador puede tardar minutos en mirar si hay versión nueva
++  void sw.getRegistration().then((r) => r?.update()).catch(() => undefined);
++}
 diff --git a/frontend/src/lib/analytics.ts b/frontend/src/lib/analytics.ts
 index 0cbaa9c..affefac 100644
 --- a/frontend/src/lib/analytics.ts
@@ -4088,6 +4156,22 @@ index b1e9617..ce0a17d 100644
          errorId: id,
        });
      }
+diff --git a/frontend/src/main.tsx b/frontend/src/main.tsx
+index 1a57be9..c2faa3e 100644
+--- a/frontend/src/main.tsx
++++ b/frontend/src/main.tsx
+@@ -7,8 +7,11 @@ import { ErrorBoundary } from './components/ErrorBoundary';
+ import App from './App';
+ import { initApiBase } from './lib/api';
+ import { initAnalytics } from './lib/analytics';
++import { recargarSiHayVersionNueva } from './lib/actualizar';
+ import './index.css';
+ 
++recargarSiHayVersionNueva();
++
+ function applyTheme() {
+   try {
+     const raw = localStorage.getItem('openjarvis-settings');
 diff --git a/frontend/src/pages/ActividadPage.tsx b/frontend/src/pages/ActividadPage.tsx
 new file mode 100644
 index 0000000..957f3e7
