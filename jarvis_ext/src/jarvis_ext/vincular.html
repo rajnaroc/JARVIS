@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JARVIS · Vincular</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px;
+         background: #0b0c0e; color: #e8eaed; font: 16px/1.5 system-ui, sans-serif; }
+  main { width: 100%; max-width: 360px; }
+  h1 { font-size: 20px; letter-spacing: .12em; margin: 0 0 8px; }
+  p { color: #a4a9b0; margin: 0 0 24px; }
+  label { display: block; font-size: 14px; margin: 0 0 16px; }
+  input { width: 100%; margin-top: 6px; padding: 12px; font: inherit; color: inherit; background: #16181c;
+          border: 1px solid #33373e; border-radius: 8px; }
+  #codigo { font: 22px ui-monospace, monospace; letter-spacing: .18em; text-transform: uppercase; }
+  input:focus-visible, button:focus-visible { outline: 2px solid #22d3ee; outline-offset: 2px; }
+  button { width: 100%; padding: 12px; font: inherit; font-weight: 600; color: #04191d; background: #22d3ee;
+           border: 0; border-radius: 8px; cursor: pointer; }
+  button:disabled { opacity: .5; }
+  #error { color: #f87171; min-height: 24px; margin: 12px 0 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>JARVIS</h1>
+  <p>Este dispositivo no está vinculado. En el PC, abre JARVIS y pide un código en Ajustes, «Móvil y otros dispositivos».</p>
+  <form>
+    <label>Código
+      <input id="codigo" required maxlength="12" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" autofocus>
+    </label>
+    <label>Nombre de este dispositivo
+      <input id="nombre" required maxlength="40" autocomplete="off">
+    </label>
+    <button>Vincular</button>
+    <div id="error" role="alert"></div>
+  </form>
+</main>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const ua = navigator.userAgent;
+  $('nombre').value = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android' : 'Ordenador';
+  document.querySelector('form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const boton = document.querySelector('button');
+    boton.disabled = true;
+    $('error').textContent = '';
+    try {
+      const r = await fetch('/v1/jarvis/vincular', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ codigo: $('codigo').value, nombre: $('nombre').value }),
+      });
+      if (r.ok) return location.replace('/');
+      const d = await r.json().catch(() => ({}));
+      $('error').textContent = typeof d.detail === 'string' ? d.detail : 'No se ha podido vincular.';
+    } catch {
+      $('error').textContent = 'No se llega a JARVIS. ¿Sigue encendido?';
+    }
+    boton.disabled = false;
+  });
+</script>
+</body>
+</html>

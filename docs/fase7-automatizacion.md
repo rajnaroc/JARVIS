@@ -73,10 +73,4 @@ ejecutor reales de OpenJarvis, pero con fallos provocados, no con el modelo.
 
 ## 7. Roadmap
 
-| Fase | Estado |
-|---|---|
-| 1 Auditoría, 2 Instalación, 3 Core, 4 Herramientas, 5 Interfaz | Hechas |
-| 6 Voz | Hecha, a falta de probarla con micrófono |
-| 7 Automatización | Hecha |
-| 8 Remoto | **Siguiente**: uso desde el móvil, autenticación y Tailscale |
-| 9 Seguridad y pruebas, 10 Versión definitiva | Pendientes |
+Al día en `docs/fase8-remoto.md`, §6.

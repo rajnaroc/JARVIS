@@ -1531,6 +1531,149 @@ index d22043f..2e68a21 100644
                </div>
              )}
            </div>
+diff --git a/frontend/src/components/DispositivosVinculados.test.tsx b/frontend/src/components/DispositivosVinculados.test.tsx
+new file mode 100644
+index 0000000..32a5705
+--- /dev/null
++++ b/frontend/src/components/DispositivosVinculados.test.tsx
+@@ -0,0 +1,27 @@
++import { renderToStaticMarkup } from 'react-dom/server';
++import { describe, expect, it } from 'vitest';
++import type { Dispositivos } from '../lib/jarvis';
++import { VistaDispositivos } from './DispositivosVinculados';
++
++const movil = { id: 'a', nombre: 'Mi móvil', usuario: 'ana@example.com', creado: 1000, visto: 2000 };
++const ver = (datos: Dispositivos, codigo: string | null = null) =>
++  renderToStaticMarkup(<VistaDispositivos datos={datos} codigo={codigo} alPedir={() => {}} alRevocar={() => {}} />);
++
++describe('VistaDispositivos', () => {
++  it('cerrado: dice cómo abrirlo y no ofrece vincular', () => {
++    const html = ver({ local: true, direccion: null, problema: '', dispositivos: [] });
++    expect(html).toContain('jarvisx movil activar');
++    expect(html).not.toContain('Vincular un dispositivo');
++  });
++
++  it('abierto: dirección, código y lista', () => {
++    const html = ver({ local: true, direccion: 'https://pc.red.ts.net', problema: '', dispositivos: [movil] }, 'ABCD2345');
++    for (const t of ['https://pc.red.ts.net', 'ABCD 2345', 'Mi móvil', 'Revocar']) expect(html).toContain(t);
++  });
++
++  it('desde el móvil solo se ve a sí mismo', () => {
++    const html = ver({ local: false, este: movil });
++    expect(html).toContain('Desvincular');
++    expect(html).not.toContain('Vincular un dispositivo');
++  });
++});
+diff --git a/frontend/src/components/DispositivosVinculados.tsx b/frontend/src/components/DispositivosVinculados.tsx
+new file mode 100644
+index 0000000..992280b
+--- /dev/null
++++ b/frontend/src/components/DispositivosVinculados.tsx
+@@ -0,0 +1,104 @@
++import { useCallback, useEffect, useState } from 'react';
++import { toast } from 'sonner';
++import {
++  fecha, leerDispositivos, pedirCodigo, revocarDispositivo, type Dispositivo, type Dispositivos,
++} from '../lib/jarvis';
++
++const tenue = { color: 'var(--color-text-tertiary)' };
++const boton = 'px-3 py-1.5 rounded-lg text-sm cursor-pointer';
++
++function Fila({ d, accion, alPulsar }: { d: Dispositivo; accion: string; alPulsar: () => void }) {
++  return (
++    <li className="flex items-center justify-between gap-3 py-3" style={{ borderBottom: '1px solid var(--color-border-subtle)' }}>
++      <div className="min-w-0">
++        <div className="text-sm break-words" style={{ color: 'var(--color-text)' }}>{d.nombre}</div>
++        <div className="text-xs mt-0.5 break-words" style={tenue}>
++          {d.usuario && `${d.usuario} · `}Último uso: {fecha(d.visto)}
++        </div>
++      </div>
++      <button onClick={alPulsar} className={`${boton} shrink-0`}
++        style={{ color: 'var(--color-error)', background: 'var(--color-bg-tertiary)' }}>
++        {accion}
++      </button>
++    </li>
++  );
++}
++
++export function VistaDispositivos({ datos, codigo, alPedir, alRevocar }: {
++  datos: Dispositivos;
++  codigo: string | null;
++  alPedir: () => void;
++  alRevocar: (d: Dispositivo) => void;
++}) {
++  if (!datos.local) {
++    return <ul><Fila d={datos.este} accion="Desvincular" alPulsar={() => alRevocar(datos.este)} /></ul>;
++  }
++  return (
++    <>
++      <p className="text-sm mb-3" style={{ color: 'var(--color-text-secondary)' }}>
++        {datos.problema || (datos.direccion
++          ? <>Con Tailscale conectado en el otro dispositivo, abre <code className="break-all">{datos.direccion}</code></>
++          : <>Cerrado: JARVIS solo se puede usar en este PC. Para abrirlo a tu red privada, ejecuta <code>jarvisx movil activar</code></>)}
++      </p>
++      {codigo ? (
++        <div className="rounded-lg p-4 mb-2" style={{ background: 'var(--color-bg-secondary)' }} role="status">
++          <div className="font-mono text-2xl tracking-widest" style={{ color: 'var(--color-text)' }}>
++            {codigo.slice(0, 4)} {codigo.slice(4)}
++          </div>
++          <div className="text-xs mt-1" style={tenue}>Escríbelo en el otro dispositivo. Vale 5 minutos y una sola vez.</div>
++        </div>
++      ) : datos.direccion && (
++        <button onClick={alPedir} className={`${boton} mb-2`}
++          style={{ background: 'var(--color-accent)', color: 'var(--color-on-accent)' }}>
++          Vincular un dispositivo
++        </button>
++      )}
++      <ul>{datos.dispositivos.map((d) => <Fila key={d.id} d={d} accion="Revocar" alPulsar={() => alRevocar(d)} />)}</ul>
++      {datos.dispositivos.length === 0 && <p className="text-xs" style={tenue}>No hay ningún dispositivo vinculado.</p>}
++    </>
++  );
++}
++
++export function DispositivosVinculados() {
++  const [datos, setDatos] = useState<Dispositivos | null>(null);
++  const [fallo, setFallo] = useState(false);
++  const [codigo, setCodigo] = useState<string | null>(null);
++  const cargar = useCallback(
++    () => leerDispositivos().then((d) => { setDatos(d); setFallo(false); return d; }).catch(() => { setFallo(true); return null; }),
++    [],
++  );
++  useEffect(() => { void cargar(); }, [cargar]);
++
++  // Con un código a la vista, se mira si ya lo han usado.
++  useEffect(() => {
++    if (!codigo) return;
++    const antes = new Set(datos?.local ? datos.dispositivos.map((d) => d.id) : []);
++    const mirar = setInterval(async () => {
++      const d = await cargar();
++      const nuevo = d?.local && d.dispositivos.find((x) => !antes.has(x.id));
++      if (nuevo) {
++        toast.success(`«${nuevo.nombre}» vinculado`);
++        setCodigo(null);
++      }
++    }, 3000);
++    const caduca = setTimeout(() => setCodigo(null), 300_000);
++    return () => { clearInterval(mirar); clearTimeout(caduca); };
++    // eslint-disable-next-line react-hooks/exhaustive-deps -- `antes` es la foto de cuando se pidió el código
++  }, [codigo, cargar]);
++
++  if (fallo) return <p className="text-sm" style={tenue}>No se ha podido leer.</p>;
++  if (!datos) return <p className="text-sm" style={tenue}>Cargando…</p>;
++  return (
++    <VistaDispositivos
++      datos={datos}
++      codigo={codigo}
++      alPedir={() => pedirCodigo().then((c) => setCodigo(c.codigo)).catch(() => toast.error('No se ha podido crear el código'))}
++      alRevocar={async (d) => {
++        if (!window.confirm(`¿Quitar el acceso a «${d.nombre}»? Para volver a entrar hará falta otro código.`)) return;
++        await revocarDispositivo(d.id).catch(() => toast.error('No se ha podido quitar'));
++        if (datos.local) await cargar();
++        else window.location.replace('/vincular');
++      }}
++    />
++  );
++}
 diff --git a/frontend/src/components/ErrorBoundary.tsx b/frontend/src/components/ErrorBoundary.tsx
 index eb33327..f66f501 100644
 --- a/frontend/src/components/ErrorBoundary.tsx
@@ -2106,7 +2249,7 @@ index 8fe3ef3..302b049 100644
      await expect(getMemoryStats()).resolves.toEqual({ backend: 'sqlite', entries: 3 });
      expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
 diff --git a/frontend/src/lib/api.ts b/frontend/src/lib/api.ts
-index ec351da..21cab35 100644
+index ec351da..5e26385 100644
 --- a/frontend/src/lib/api.ts
 +++ b/frontend/src/lib/api.ts
 @@ -24,7 +24,7 @@ export async function getCloudKeyStatus(): Promise<CloudKeyStatus> {
@@ -2136,7 +2279,24 @@ index ec351da..21cab35 100644
    }
    return url;
  };
-@@ -217,7 +217,7 @@ export async function fetchModels(): Promise<ModelInfo[]> {
+@@ -147,7 +147,15 @@ export const apiFetch = async (
+   const headers = authHeaders(
+     (init.headers as Record<string, string> | undefined) ?? {},
+   );
+-  return fetch(url, { ...init, headers });
++  const respuesta = await fetch(url, { ...init, headers });
++  if (respuesta.status === 401) volverAVincular();
++  return respuesta;
++};
++
++/** Desde fuera del PC, un 401 es que han revocado este dispositivo: a la página del código. */
++const volverAVincular = () => {
++  const aqui = typeof window !== 'undefined' ? window.location : undefined;
++  if (aqui?.hostname?.endsWith('.ts.net') && !getBase() && !getApiKey()) aqui.replace('/vincular');
+ };
+ 
+ async function tauriInvoke<T>(command: string, args: Record<string, unknown> = {}): Promise<T> {
+@@ -217,7 +225,7 @@ export async function fetchModels(): Promise<ModelInfo[]> {
      }
    }
    const res = await apiFetch(`/v1/models`);
@@ -2145,7 +2305,7 @@ index ec351da..21cab35 100644
    const data = await res.json();
    return data.data || [];
  }
-@@ -237,7 +237,7 @@ export async function pullModel(modelName: string): Promise<void> {
+@@ -237,7 +245,7 @@ export async function pullModel(modelName: string): Promise<void> {
        await invoke('pull_ollama_model', { modelName });
        return;
      } catch (e: any) {
@@ -2154,7 +2314,7 @@ index ec351da..21cab35 100644
      }
    }
    const res = await apiFetch(`/v1/models/pull`, {
-@@ -247,7 +247,7 @@ export async function pullModel(modelName: string): Promise<void> {
+@@ -247,7 +255,7 @@ export async function pullModel(modelName: string): Promise<void> {
    });
    if (!res.ok) {
      const detail = await res.text().catch(() => res.statusText);
@@ -2163,7 +2323,7 @@ index ec351da..21cab35 100644
    }
  }
  
-@@ -258,7 +258,7 @@ export async function deleteModel(modelName: string): Promise<void> {
+@@ -258,7 +266,7 @@ export async function deleteModel(modelName: string): Promise<void> {
        await invoke('delete_ollama_model', { modelName });
        return;
      } catch (e: any) {
@@ -2172,7 +2332,7 @@ index ec351da..21cab35 100644
      }
    }
    const res = await apiFetch(`/v1/models/${encodeURIComponent(modelName)}`, {
-@@ -266,7 +266,7 @@ export async function deleteModel(modelName: string): Promise<void> {
+@@ -266,7 +274,7 @@ export async function deleteModel(modelName: string): Promise<void> {
    });
    if (!res.ok) {
      const detail = await res.text().catch(() => res.statusText);
@@ -2181,7 +2341,7 @@ index ec351da..21cab35 100644
    }
  }
  
-@@ -286,22 +286,22 @@ export async function preloadModel(modelName: string, owner?: string): Promise<v
+@@ -286,22 +294,22 @@ export async function preloadModel(modelName: string, owner?: string): Promise<v
        body: JSON.stringify({ model: modelName, prompt: '', keep_alive: '5m' }),
        signal: AbortSignal.timeout(120_000),
      });
@@ -2208,7 +2368,7 @@ index ec351da..21cab35 100644
    return res.json();
  }
  
-@@ -349,7 +349,7 @@ export async function fetchEnergy(): Promise<unknown> {
+@@ -349,7 +357,7 @@ export async function fetchEnergy(): Promise<unknown> {
      } catch {}
    }
    const res = await apiFetch(`/v1/telemetry/energy`);
@@ -2217,7 +2377,7 @@ index ec351da..21cab35 100644
    return res.json();
  }
  
-@@ -360,7 +360,7 @@ export async function fetchTelemetry(): Promise<unknown> {
+@@ -360,7 +368,7 @@ export async function fetchTelemetry(): Promise<unknown> {
      } catch {}
    }
    const res = await apiFetch(`/v1/telemetry/stats`);
@@ -2226,7 +2386,7 @@ index ec351da..21cab35 100644
    return res.json();
  }
  
-@@ -371,7 +371,7 @@ export async function fetchTraces(limit: number = 50): Promise<unknown> {
+@@ -371,7 +379,7 @@ export async function fetchTraces(limit: number = 50): Promise<unknown> {
      } catch {}
    }
    const res = await apiFetch(`/v1/traces?limit=${limit}`);
@@ -2235,7 +2395,7 @@ index ec351da..21cab35 100644
    return res.json();
  }
  
-@@ -409,7 +409,7 @@ export async function transcribeAudio(
+@@ -409,7 +417,7 @@ export async function transcribeAudio(
        });
      } catch (err) {
        const msg = err instanceof Error ? err.message : String(err);
@@ -2244,7 +2404,7 @@ index ec351da..21cab35 100644
      }
    }
    const formData = new FormData();
-@@ -428,7 +428,7 @@ export async function transcribeAudio(
+@@ -428,7 +436,7 @@ export async function transcribeAudio(
      } catch {
        // Keep the status-only message below when the body is not JSON.
      }
@@ -2253,7 +2413,7 @@ index ec351da..21cab35 100644
    }
    return res.json();
  }
-@@ -459,7 +459,7 @@ export async function synthesizeSpeech(
+@@ -459,7 +467,7 @@ export async function synthesizeSpeech(
      } catch {
        // Keep the status-only message below when the body is not JSON.
      }
@@ -2262,7 +2422,7 @@ index ec351da..21cab35 100644
    }
    return res.blob();
  }
-@@ -565,14 +565,14 @@ export interface AgentMessage {
+@@ -565,14 +573,14 @@ export interface AgentMessage {
  
  export async function fetchManagedAgents(): Promise<ManagedAgent[]> {
    const res = await apiFetch(`/v1/managed-agents`);
@@ -2279,7 +2439,7 @@ index ec351da..21cab35 100644
    return res.json();
  }
  
-@@ -587,7 +587,7 @@ export async function createManagedAgent(body: {
+@@ -587,7 +595,7 @@ export async function createManagedAgent(body: {
      headers: { 'Content-Type': 'application/json' },
      body: JSON.stringify(body),
    });
@@ -2288,7 +2448,7 @@ index ec351da..21cab35 100644
    return res.json();
  }
  
-@@ -600,28 +600,28 @@ export async function updateManagedAgent(
+@@ -600,28 +608,28 @@ export async function updateManagedAgent(
      headers: { 'Content-Type': 'application/json' },
      body: JSON.stringify(body),
    });
@@ -2322,7 +2482,7 @@ index ec351da..21cab35 100644
    const data = await res.json();
    return data.tasks || [];
  }
-@@ -632,13 +632,13 @@ export async function createAgentTask(agentId: string, description: string): Pro
+@@ -632,13 +640,13 @@ export async function createAgentTask(agentId: string, description: string): Pro
      headers: { 'Content-Type': 'application/json' },
      body: JSON.stringify({ description }),
    });
@@ -2338,7 +2498,7 @@ index ec351da..21cab35 100644
    const data = await res.json();
    return data.bindings || [];
  }
-@@ -657,7 +657,7 @@ export async function bindAgentChannel(
+@@ -657,7 +665,7 @@ export async function bindAgentChannel(
        routing_mode: 'dedicated',
      }),
    });
@@ -2347,7 +2507,7 @@ index ec351da..21cab35 100644
    return res.json();
  }
  
-@@ -668,7 +668,7 @@ export async function unbindAgentChannel(
+@@ -668,7 +676,7 @@ export async function unbindAgentChannel(
    const res = await apiFetch(`/v1/managed-agents/${agentId}/channels/${bindingId}`, {
      method: 'DELETE',
    });
@@ -2356,7 +2516,7 @@ index ec351da..21cab35 100644
  }
  
  // -- SendBlue auto-setup helpers ------------------------------------------
-@@ -684,7 +684,7 @@ export async function sendblueVerify(
+@@ -684,7 +692,7 @@ export async function sendblueVerify(
    });
    if (!res.ok) {
      const err = await res.json().catch(() => ({ detail: res.statusText }));
@@ -2365,7 +2525,7 @@ index ec351da..21cab35 100644
    }
    return res.json();
  }
-@@ -705,7 +705,7 @@ export async function sendblueRegisterWebhook(
+@@ -705,7 +713,7 @@ export async function sendblueRegisterWebhook(
    });
    if (!res.ok) {
      const err = await res.json().catch(() => ({ detail: res.statusText }));
@@ -2374,7 +2534,7 @@ index ec351da..21cab35 100644
    }
    return res.json();
  }
-@@ -728,7 +728,7 @@ export async function sendblueTest(
+@@ -728,7 +736,7 @@ export async function sendblueTest(
    });
    if (!res.ok) {
      const err = await res.json().catch(() => ({ detail: res.statusText }));
@@ -2383,7 +2543,7 @@ index ec351da..21cab35 100644
    }
    return res.json();
  }
-@@ -741,7 +741,7 @@ export async function sendblueHealth(): Promise<{ channel_connected: boolean; br
+@@ -741,7 +749,7 @@ export async function sendblueHealth(): Promise<{ channel_connected: boolean; br
  
  export async function fetchTemplates(): Promise<AgentTemplate[]> {
    const res = await apiFetch(`/v1/templates`);
@@ -2392,7 +2552,7 @@ index ec351da..21cab35 100644
    const data = await res.json();
    return data.templates || [];
  }
-@@ -753,7 +753,7 @@ export async function runManagedAgent(agentId: string): Promise<void> {
+@@ -753,7 +761,7 @@ export async function runManagedAgent(agentId: string): Promise<void> {
    });
    if (!res.ok) {
      const body = await res.json().catch(() => ({ detail: res.statusText }));
@@ -2401,7 +2561,7 @@ index ec351da..21cab35 100644
    }
  }
  
-@@ -761,7 +761,7 @@ export async function recoverManagedAgent(agentId: string): Promise<{ recovered:
+@@ -761,7 +769,7 @@ export async function recoverManagedAgent(agentId: string): Promise<{ recovered:
    const res = await apiFetch(`/v1/managed-agents/${agentId}/recover`, { method: 'POST' });
    if (!res.ok) {
      const body = await res.json().catch(() => ({ detail: res.statusText }));
@@ -2410,7 +2570,7 @@ index ec351da..21cab35 100644
    }
    return res.json();
  }
-@@ -774,7 +774,7 @@ export async function fetchAgentState(agentId: string): Promise<{
+@@ -774,7 +782,7 @@ export async function fetchAgentState(agentId: string): Promise<{
    checkpoint: unknown;
  }> {
    const res = await apiFetch(`/v1/managed-agents/${agentId}/state`);
@@ -2419,7 +2579,7 @@ index ec351da..21cab35 100644
    return res.json();
  }
  
-@@ -807,7 +807,7 @@ export async function sendAgentMessage(
+@@ -807,7 +815,7 @@ export async function sendAgentMessage(
      headers: { 'Content-Type': 'application/json', ...timeZoneHeaders() },
      body: JSON.stringify({ content, mode, stream: true }),
    });
@@ -2428,7 +2588,7 @@ index ec351da..21cab35 100644
  
    // If streaming, consume the SSE response so the agent runs
    const contentType = res.headers.get('content-type') || '';
-@@ -922,20 +922,20 @@ export async function askAgent(agentId: string, content: string): Promise<AgentM
+@@ -922,20 +930,20 @@ export async function askAgent(agentId: string, content: string): Promise<AgentM
      headers: { 'Content-Type': 'application/json', ...timeZoneHeaders() },
      body: JSON.stringify({ content, mode: 'immediate', stream: false }),
    });
@@ -2452,7 +2612,7 @@ index ec351da..21cab35 100644
    const data = await res.json();
    return data.agents || [];
  }
-@@ -975,7 +975,7 @@ export interface ToolInfo {
+@@ -975,7 +983,7 @@ export interface ToolInfo {
  
  export async function fetchAvailableTools(): Promise<ToolInfo[]> {
    const res = await apiFetch(`/v1/tools`);
@@ -2461,7 +2621,7 @@ index ec351da..21cab35 100644
    const data = await res.json();
    return data.tools || [];
  }
-@@ -989,14 +989,14 @@ export async function saveToolCredentials(
+@@ -989,14 +997,14 @@ export async function saveToolCredentials(
      headers: { 'Content-Type': 'application/json' },
      body: JSON.stringify(credentials),
    });
@@ -2478,7 +2638,7 @@ index ec351da..21cab35 100644
    return await res.json();
  }
  
-@@ -1008,7 +1008,7 @@ export async function deleteToolCredential(
+@@ -1008,7 +1016,7 @@ export async function deleteToolCredential(
      `/v1/tools/${encodeURIComponent(toolName)}/credentials/${encodeURIComponent(keyName)}`,
      { method: 'DELETE' },
    );
@@ -2487,7 +2647,7 @@ index ec351da..21cab35 100644
  }
  
  export interface AgentTraceDetail {
-@@ -1028,26 +1028,26 @@ export interface AgentTraceDetail {
+@@ -1028,26 +1036,26 @@ export interface AgentTraceDetail {
  
  export async function fetchLearningLog(agentId: string): Promise<LearningLogEntry[]> {
    const res = await apiFetch(`/v1/managed-agents/${agentId}/learning`);
@@ -2518,7 +2678,7 @@ index ec351da..21cab35 100644
    return res.json();
  }
  
-@@ -1137,10 +1137,10 @@ export async function getMemoryStats(): Promise<MemoryStats> {
+@@ -1137,10 +1145,10 @@ export async function getMemoryStats(): Promise<MemoryStats> {
    try {
      res = await apiFetch(`/v1/memory/stats`);
    } catch {
@@ -2531,7 +2691,7 @@ index ec351da..21cab35 100644
      throw new Error(`${detail} (HTTP ${res.status})`);
    }
    return res.json();
-@@ -1152,7 +1152,7 @@ export async function searchMemory(query: string, topK: number = 5): Promise<Mem
+@@ -1152,7 +1160,7 @@ export async function searchMemory(query: string, topK: number = 5): Promise<Mem
      headers: { 'Content-Type': 'application/json' },
      body: JSON.stringify({ query, top_k: topK }),
    });
@@ -2540,7 +2700,7 @@ index ec351da..21cab35 100644
    const data = await res.json();
    return data.results;
  }
-@@ -1163,7 +1163,7 @@ export async function storeMemory(content: string, metadata?: Record<string, unk
+@@ -1163,7 +1171,7 @@ export async function storeMemory(content: string, metadata?: Record<string, unk
      headers: { 'Content-Type': 'application/json' },
      body: JSON.stringify({ content, metadata }),
    });
@@ -2549,7 +2709,7 @@ index ec351da..21cab35 100644
  }
  
  export async function indexMemoryPath(path: string): Promise<{ chunks_indexed: number; note?: string }> {
-@@ -1172,13 +1172,13 @@ export async function indexMemoryPath(path: string): Promise<{ chunks_indexed: n
+@@ -1172,13 +1180,13 @@ export async function indexMemoryPath(path: string): Promise<{ chunks_indexed: n
      headers: { 'Content-Type': 'application/json' },
      body: JSON.stringify({ path }),
    });
@@ -2565,7 +2725,7 @@ index ec351da..21cab35 100644
    return res.json();
  }
  
-@@ -1200,19 +1200,19 @@ export interface PendingApproval {
+@@ -1200,19 +1208,19 @@ export interface PendingApproval {
  
  export async function fetchPendingApprovals(): Promise<PendingApproval[]> {
    const res = await apiFetch(`/v1/approvals/pending`);
@@ -2709,10 +2869,10 @@ index 049d231..a04f551 100644
  }
 diff --git a/frontend/src/lib/jarvis.ts b/frontend/src/lib/jarvis.ts
 new file mode 100644
-index 0000000..bd369b6
+index 0000000..481509e
 --- /dev/null
 +++ b/frontend/src/lib/jarvis.ts
-@@ -0,0 +1,99 @@
+@@ -0,0 +1,116 @@
 +// Datos propios de JARVIS (/v1/jarvis, servidos por jarvis_ext/web.py).
 +import { useEffect, useState } from 'react';
 +import { apiFetch } from './api';
@@ -2769,6 +2929,23 @@ index 0000000..bd369b6
 +
 +export const leerRecuerdos = () => pedir<{ recuerdos: Recuerdo[] }>('/recuerdos').then((d) => d.recuerdos);
 +export const borrarRecuerdo = (id: string) => pedir(`/recuerdos/${encodeURIComponent(id)}`, { method: 'DELETE' });
++export interface Dispositivo {
++  id: string;
++  nombre: string;
++  usuario: string;
++  creado: number;
++  visto: number;
++}
++
++/** En el PC se ven todos; desde otro dispositivo, solo el propio. */
++export type Dispositivos =
++  | { local: true; direccion: string | null; problema: string; dispositivos: Dispositivo[] }
++  | { local: false; este: Dispositivo };
++
++export const leerDispositivos = () => pedir<Dispositivos>('/dispositivos');
++export const pedirCodigo = () => pedir<{ codigo: string; segundos: number }>('/dispositivos/codigo', { method: 'POST' });
++export const revocarDispositivo = (id: string) =>
++  pedir(`/dispositivos/${encodeURIComponent(id)}`, { method: 'DELETE' });
 +export const leerTareas = () => pedir<Tareas>('/tareas');
 +export const pararTarea = (agente: string) =>
 +  pedir(`/tareas/${encodeURIComponent(agente)}/cancelar`, { method: 'POST' });
@@ -6370,18 +6547,51 @@ index 22f12ff..16eddc7 100644
    });
  });
 diff --git a/frontend/src/pages/SettingsPage.tsx b/frontend/src/pages/SettingsPage.tsx
-index 716f3c3..6e6cb99 100644
+index 716f3c3..0fdb088 100644
 --- a/frontend/src/pages/SettingsPage.tsx
 +++ b/frontend/src/pages/SettingsPage.tsx
-@@ -48,7 +48,7 @@ function OllamaModelList() {
-       .then(data => setModels((data.models || []).map((m: any) => ({ name: m.name, size: m.size }))))
-       .catch(() => setModels([]));
+@@ -22,6 +22,7 @@ import { useAppStore, type ThemeMode } from '../lib/store';
+ import { deviceTimeZone, listTimeZones, resolveTimeZone, utcOffsetLabel } from '../lib/timezone';
+ import {
+   checkHealth,
++  fetchModels,
+   fetchSpeechHealth,
+   fetchTtsHealth,
+   getMemoryStats,
+@@ -36,26 +37,25 @@ import {
+   type InferenceSource,
+   type MemoryStats,
+ } from '../lib/api';
++import { DispositivosVinculados } from '../components/DispositivosVinculados';
+ import { isAutoUpdateDisabled, setAutoUpdateDisabled } from '../components/Desktop/UpdateChecker';
+ 
+ const CLOUD_KEY_STATUS_CHANGED = 'openjarvis-cloud-key-status-changed';
+ 
+ function OllamaModelList() {
+-  const [models, setModels] = useState<Array<{ name: string; size: number }>>([]);
++  // Por el servidor y no a Ollama directamente: desde el móvil, «localhost» es el propio móvil.
++  const [models, setModels] = useState<Array<{ id: string }>>([]);
+   useEffect(() => {
+-    fetch('http://localhost:11434/api/tags')
+-      .then(r => r.json())
+-      .then(data => setModels((data.models || []).map((m: any) => ({ name: m.name, size: m.size }))))
+-      .catch(() => setModels([]));
++    fetchModels().then(setModels).catch(() => setModels([]));
    }, []);
 -  if (models.length === 0) return <span className="text-xs" style={{ color: 'var(--color-text-tertiary)' }}>No models loaded</span>;
 +  if (models.length === 0) return <span className="text-xs" style={{ color: 'var(--color-text-tertiary)' }}>No hay modelos</span>;
    return (
      <div className="flex flex-wrap gap-1">
        {models.map(m => (
+-        <span key={m.name} className="flex items-center gap-1 px-2 py-0.5 rounded text-[10px]"
++        <span key={m.id} className="flex items-center gap-1 px-2 py-0.5 rounded text-[10px]"
+           style={{ background: 'var(--color-bg-tertiary)', color: 'var(--color-text)' }}>
+           <span style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--color-success)', display: 'inline-block' }} />
+-          {m.name} ({(m.size / 1e9).toFixed(1)} GB)
++          {m.id}
+         </span>
+       ))}
+     </div>
 @@ -118,7 +118,7 @@ function ApiKeyInput({
        window.dispatchEvent(new Event(CLOUD_KEY_STATUS_CHANGED));
        setTimeout(() => setSaved(false), 2000);
@@ -6422,6 +6632,15 @@ index 716f3c3..6e6cb99 100644
        {error && <span className="text-[10px]" style={{ color: 'var(--color-error)' }}>{error}</span>}
      </div>
    );
+@@ -218,7 +218,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
+ 
+ function SettingRow({ label, description, children }: { label: string; description?: string; children: React.ReactNode }) {
+   return (
+-    <div className="flex items-center justify-between py-3" style={{ borderBottom: '1px solid var(--color-border-subtle)' }}>
++    <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between py-3" style={{ borderBottom: '1px solid var(--color-border-subtle)' }}>
+       <div className="min-w-0">
+         <div className="text-sm" style={{ color: 'var(--color-text)' }}>{label}</div>
+         {description && (
 @@ -246,20 +246,20 @@ export function MemoryStatusRow({
    const description = status.kind === 'error'
      ? status.message
@@ -6592,9 +6811,14 @@ index 716f3c3..6e6cb99 100644
                <input
                  type="password"
                  value={settings.apiKey}
-@@ -586,31 +586,31 @@ export function SettingsPage() {
+@@ -585,32 +585,36 @@ export function SettingsPage() {
+             </SettingRow>
            </Section>
  
++          <Section title="Móvil y otros dispositivos">
++            <DispositivosVinculados />
++          </Section>
++
            {/* Inference source */}
 -          <Section title="Inference source">
 -            <SettingRow label="Source" description="Where the app runs models. Applies after restart.">
@@ -6631,7 +6855,7 @@ index 716f3c3..6e6cb99 100644
                    <select value={customEngine} onChange={(e) => { setCustomEngine(e.target.value); setSrcMsg(''); }}
                      className="text-sm px-3 py-1.5 rounded-lg outline-none w-56"
                      style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }}>
-@@ -621,7 +621,7 @@ export function SettingsPage() {
+@@ -621,7 +625,7 @@ export function SettingsPage() {
                      <option value="mlx">MLX</option>
                    </select>
                  </SettingRow>
@@ -6640,7 +6864,7 @@ index 716f3c3..6e6cb99 100644
                    <input type="password" value={customKey} onChange={(e) => { setCustomKey(e.target.value); setSrcMsg(''); }} placeholder="leave blank if none"
                      className="text-sm px-3 py-1.5 rounded-lg outline-none w-56"
                      style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }} />
-@@ -632,20 +632,20 @@ export function SettingsPage() {
+@@ -632,20 +636,20 @@ export function SettingsPage() {
                <button onClick={saveSource}
                  className="text-sm px-3 py-1.5 rounded-lg outline-none cursor-pointer"
                  style={{ background: 'var(--color-accent, var(--color-bg-tertiary))', color: 'var(--color-text)', border: '1px solid var(--color-border)' }}>
@@ -6666,7 +6890,7 @@ index 716f3c3..6e6cb99 100644
                <div className="flex flex-wrap gap-3">
                  <CloudProviderStatus label="OpenAI" keyName="OPENAI_API_KEY" />
                  <CloudProviderStatus label="Anthropic" keyName="ANTHROPIC_API_KEY" />
-@@ -657,17 +657,17 @@ export function SettingsPage() {
+@@ -657,17 +661,17 @@ export function SettingsPage() {
            </Section>
  
            {/* API Keys */}
@@ -6688,7 +6912,7 @@ index 716f3c3..6e6cb99 100644
                <ApiKeyInput keyName="OPENROUTER_API_KEY" placeholder="sk-or-..." />
              </SettingRow>
              <SettingRow label="Atlas Cloud" description="Models routed through Atlas Cloud">
-@@ -676,16 +676,16 @@ export function SettingsPage() {
+@@ -676,16 +680,16 @@ export function SettingsPage() {
            </Section>
  
            {/* Tools */}
@@ -6709,7 +6933,7 @@ index 716f3c3..6e6cb99 100644
                <button
                  onClick={() => {
                    const next = !memoryEnabled;
-@@ -707,7 +707,7 @@ export function SettingsPage() {
+@@ -707,7 +711,7 @@ export function SettingsPage() {
                  />
                </button>
              </SettingRow>
@@ -6718,7 +6942,7 @@ index 716f3c3..6e6cb99 100644
                <select
                  value={memoryBackend}
                  onChange={(e) => {
-@@ -729,7 +729,7 @@ export function SettingsPage() {
+@@ -729,7 +733,7 @@ export function SettingsPage() {
                  <option value="hybrid">hybrid</option>
                </select>
              </SettingRow>
@@ -6727,7 +6951,7 @@ index 716f3c3..6e6cb99 100644
                <input
                  type="range"
                  min="1"
-@@ -745,7 +745,7 @@ export function SettingsPage() {
+@@ -745,7 +749,7 @@ export function SettingsPage() {
                  className="w-32 cursor-pointer accent-[var(--color-accent)]"
                />
              </SettingRow>
@@ -6736,7 +6960,7 @@ index 716f3c3..6e6cb99 100644
                <input
                  type="range"
                  min="0"
-@@ -761,7 +761,7 @@ export function SettingsPage() {
+@@ -761,7 +765,7 @@ export function SettingsPage() {
                  className="w-32 cursor-pointer accent-[var(--color-accent)]"
                />
              </SettingRow>
@@ -6745,7 +6969,7 @@ index 716f3c3..6e6cb99 100644
                <input
                  type="range"
                  min="256"
-@@ -780,8 +780,8 @@ export function SettingsPage() {
+@@ -780,8 +784,8 @@ export function SettingsPage() {
            </Section>
  
            {/* Model defaults */}
@@ -6756,7 +6980,7 @@ index 716f3c3..6e6cb99 100644
                <input
                  type="range"
                  min="0"
-@@ -792,7 +792,7 @@ export function SettingsPage() {
+@@ -792,7 +796,7 @@ export function SettingsPage() {
                  className="w-32 cursor-pointer accent-[var(--color-accent)]"
                />
              </SettingRow>
@@ -6765,7 +6989,7 @@ index 716f3c3..6e6cb99 100644
                <input
                  type="range"
                  min="256"
-@@ -806,8 +806,8 @@ export function SettingsPage() {
+@@ -806,8 +810,8 @@ export function SettingsPage() {
            </Section>
  
            {/* Speech */}
@@ -6776,7 +7000,7 @@ index 716f3c3..6e6cb99 100644
                <button
                  onClick={() => { updateSettings({ speechEnabled: !settings.speechEnabled }); showSaved(); }}
                  className="relative w-11 h-6 rounded-full transition-colors cursor-pointer"
-@@ -824,7 +824,7 @@ export function SettingsPage() {
+@@ -824,7 +828,7 @@ export function SettingsPage() {
                  />
                </button>
              </SettingRow>
@@ -6785,7 +7009,7 @@ index 716f3c3..6e6cb99 100644
                <button
                  onClick={() => { updateSettings({ voiceOutputEnabled: !settings.voiceOutputEnabled }); showSaved(); }}
                  className="relative w-11 h-6 rounded-full transition-colors cursor-pointer"
-@@ -841,7 +841,7 @@ export function SettingsPage() {
+@@ -841,7 +845,7 @@ export function SettingsPage() {
                  />
                </button>
              </SettingRow>
@@ -6794,7 +7018,7 @@ index 716f3c3..6e6cb99 100644
                <button
                  onClick={() => { updateSettings({ voiceAutoplay: !settings.voiceAutoplay }); showSaved(); }}
                  disabled={!settings.voiceOutputEnabled}
-@@ -861,7 +861,7 @@ export function SettingsPage() {
+@@ -861,7 +865,7 @@ export function SettingsPage() {
                  />
                </button>
              </SettingRow>
@@ -6803,7 +7027,7 @@ index 716f3c3..6e6cb99 100644
                <div className="flex items-center gap-2">
                  <span
                    className="w-2 h-2 rounded-full"
-@@ -870,13 +870,13 @@ export function SettingsPage() {
+@@ -870,13 +874,13 @@ export function SettingsPage() {
                    }}
                  />
                  <span className="text-xs" style={{ color: 'var(--color-text-secondary)' }}>
@@ -6820,7 +7044,7 @@ index 716f3c3..6e6cb99 100644
                <div className="flex items-center gap-2">
                  <span
                    className="w-2 h-2 rounded-full"
-@@ -887,23 +887,22 @@ export function SettingsPage() {
+@@ -887,23 +891,22 @@ export function SettingsPage() {
                    }}
                  />
                  <span className="text-xs" style={{ color: 'var(--color-text-secondary)' }}>
@@ -6850,7 +7074,7 @@ index 716f3c3..6e6cb99 100644
                <div className="flex gap-2">
                  <button
                    onClick={handleExport}
-@@ -912,7 +911,7 @@ export function SettingsPage() {
+@@ -912,7 +915,7 @@ export function SettingsPage() {
                    onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--color-bg-tertiary)')}
                    onMouseLeave={(e) => (e.currentTarget.style.background = 'var(--color-bg-secondary)')}
                  >
@@ -6859,7 +7083,7 @@ index 716f3c3..6e6cb99 100644
                  </button>
                  <button
                    onClick={handleImport}
-@@ -921,11 +920,11 @@ export function SettingsPage() {
+@@ -921,11 +924,11 @@ export function SettingsPage() {
                    onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--color-bg-tertiary)')}
                    onMouseLeave={(e) => (e.currentTarget.style.background = 'var(--color-bg-secondary)')}
                  >
@@ -6873,7 +7097,7 @@ index 716f3c3..6e6cb99 100644
                <button
                  onClick={handleClear}
                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer"
-@@ -937,13 +936,13 @@ export function SettingsPage() {
+@@ -937,13 +940,13 @@ export function SettingsPage() {
                  onMouseEnter={(e) => { if (!confirmClear) e.currentTarget.style.background = 'rgba(220,38,38,0.1)'; }}
                  onMouseLeave={(e) => { if (!confirmClear) e.currentTarget.style.background = 'transparent'; }}
                >
@@ -6889,7 +7113,7 @@ index 716f3c3..6e6cb99 100644
              <SettingRow label="Auto-update" description="Check for new desktop builds automatically every 30 minutes">
                <button
                  onClick={() => handleAutoUpdateToggle(!autoUpdateEnabled)}
-@@ -967,22 +966,22 @@ export function SettingsPage() {
+@@ -967,22 +970,22 @@ export function SettingsPage() {
                  disabled={updateCheckState === 'checking'}
                >
                  <RefreshCw size={12} className={updateCheckState === 'checking' ? 'animate-spin' : ''} />
@@ -6917,7 +7141,7 @@ index 716f3c3..6e6cb99 100644
                </p>
                <div className="flex gap-3 mt-3 text-xs">
                  <a
-@@ -991,7 +990,7 @@ export function SettingsPage() {
+@@ -991,7 +994,7 @@ export function SettingsPage() {
                    rel="noopener noreferrer"
                    style={{ color: 'var(--color-accent)' }}
                  >
@@ -6926,7 +7150,7 @@ index 716f3c3..6e6cb99 100644
                  </a>
                  <a
                    href="https://open-jarvis.github.io/OpenJarvis/"
-@@ -999,7 +998,7 @@ export function SettingsPage() {
+@@ -999,7 +1002,7 @@ export function SettingsPage() {
                    rel="noopener noreferrer"
                    style={{ color: 'var(--color-accent)' }}
                  >
@@ -7464,7 +7688,7 @@ index 0a41173..aa9fb02 100644
      ],
      inputFields: [
 diff --git a/frontend/vite.config.ts b/frontend/vite.config.ts
-index 360565c..215e654 100644
+index 360565c..fea07f8 100644
 --- a/frontend/vite.config.ts
 +++ b/frontend/vite.config.ts
 @@ -25,9 +25,9 @@ export default defineConfig({
@@ -7480,3 +7704,12 @@ index 360565c..215e654 100644
          theme_color: '#161618',
          background_color: '#161618',
          display: 'standalone',
+@@ -38,7 +38,7 @@ export default defineConfig({
+       },
+       workbox: {
+         globPatterns: ['**/*.{js,css,html,ico,png,svg}'],
+-        navigateFallbackDenylist: [/^\/v1\//, /^\/health/, /^\/dashboard/, /^\/api\//],
++        navigateFallbackDenylist: [/^\/v1\//, /^\/health/, /^\/dashboard/, /^\/api\//, /^\/vincular/],
+       },
+     }),
+   ],

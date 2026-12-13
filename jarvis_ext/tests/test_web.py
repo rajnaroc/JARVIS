@@ -13,7 +13,7 @@ from openjarvis.memory.store import LocalFactStore
 from openjarvis.security.audit import AuditLogger
 from openjarvis.server import app as modulo_app
 
-from jarvis_ext import config as jconfig
+from jarvis_ext import config as jconfig, remoto
 from jarvis_ext import pausa, permisos, web
 
 
@@ -40,11 +40,12 @@ def cliente(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
     cfg = jconfig.JarvisConfig()
     cfg.pausa.franky_datos = str(tmp_path)
     cfg.pausa.tarea = ""
-    web.instalar(pausa.Guardia(cfg))
-    web.instalar(pausa.Guardia(cfg))  # idempotente
+    dispositivos = remoto.Dispositivos(tmp_path / "dispositivos.db")
+    web.instalar(pausa.Guardia(cfg), dispositivos, frozenset)
+    web.instalar(pausa.Guardia(cfg), dispositivos, frozenset)  # idempotente
     app = modulo_app.create_app()
     assert sum(getattr(r, "path", "") == "/v1/jarvis/estado" for r in app.router.routes) <= 1
-    return TestClient(app, base_url="http://127.0.0.1:8000")
+    return TestClient(app, base_url="http://127.0.0.1:8000", client=("127.0.0.1", 5))
 
 
 def test_estado_real(cliente):

@@ -9,6 +9,7 @@
     jarvisx voz           hablar con JARVIS por el micrófono (con `jarvisx serve` en marcha)
     jarvisx app           JARVIS en su propia ventana; arranca el servidor si hace falta
                           (--acceso-directo: pone el icono en el escritorio)
+    jarvisx movil         usar JARVIS desde el móvil por Tailscale (activar, vincular, revocar…)
     jarvisx <otra cosa>   igual que `jarvis <otra cosa>` (chat, ask, serve, doctor...),
                           con la pausa de FrankyCoach, las herramientas de JARVIS y sus permisos
 """
@@ -175,6 +176,12 @@ def main(argv: list[str] | None = None) -> None:
         from jarvis_ext import voz
 
         voz.main(jconfig.cargar().voz, argv[1:])
+        return
+
+    if argv[:1] == ["movil"]:
+        from jarvis_ext import remoto
+
+        remoto.main(argv[1:])
         return
 
     if argv[:1] == ["app"]:

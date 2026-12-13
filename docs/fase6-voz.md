@@ -85,4 +85,4 @@ lo que se escribía en esta se perdía.
 
 ## 7. Roadmap
 
-Al día en `docs/fase7-automatizacion.md`, §7.
+Al día en `docs/fase8-remoto.md`, §6.

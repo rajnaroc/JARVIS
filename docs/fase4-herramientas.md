@@ -100,4 +100,4 @@ El 9 de 10 fue de la prueba: usaba el mismo agente tras un «no» y este prefiri
 
 ## 8. Roadmap
 
-Al día en `docs/fase7-automatizacion.md`, §7.
+Al día en `docs/fase8-remoto.md`, §6.

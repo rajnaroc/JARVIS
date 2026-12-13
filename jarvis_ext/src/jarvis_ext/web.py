@@ -6,6 +6,10 @@
     GET    /v1/jarvis/auditoria       últimas decisiones sobre herramientas
     GET    /v1/jarvis/tareas          próximas ejecuciones e historial
     POST   /v1/jarvis/tareas/{agente}/cancelar   para la ejecución en marcha
+    GET    /v1/jarvis/dispositivos    quién puede entrar desde fuera (ver remoto.py)
+    POST   /v1/jarvis/dispositivos/codigo   código para vincular otro; solo desde este PC
+    DELETE /v1/jarvis/dispositivos/{id}     revoca uno
+    POST   /v1/jarvis/vincular        cambia un código por una sesión
 """
 
 from __future__ import annotations
@@ -19,12 +23,9 @@ from typing import Any
 import httpx
 import psutil
 
+from jarvis_ext import avisos, remoto
 from jarvis_ext.herramientas.sistema import leer_gpu
 from jarvis_ext.pausa import Guardia
-
-# Nombres con los que se puede llamar al servidor. Con otro (una web que apunte su dominio a
-# 127.0.0.1, «DNS rebinding») se rechaza: podría leer la API local y aprobar acciones.
-HOSTS = ["127.0.0.1", "localhost"]
 
 
 def medir() -> dict[str, Any]:
@@ -95,7 +96,7 @@ def leer_auditoria(registro: Any, cuantas: int) -> dict[str, Any]:
     return {"eventos": filas, "integro": registro.verify_chain()[0]}
 
 
-def crear_router(guardia: Guardia) -> Any:
+def crear_router(guardia: Guardia, dispositivos: Any) -> Any:
     from fastapi import APIRouter, HTTPException, Query
 
     router = APIRouter(prefix="/v1/jarvis", tags=["jarvis"])
@@ -149,26 +150,27 @@ def crear_router(guardia: Guardia) -> Any:
             raise HTTPException(409, "No está en marcha")
         return {"cancelada": agente}
 
+    remoto.anadir_rutas(router, dispositivos, avisos.en_segundo_plano)
     return router
 
 
-def instalar(guardia: Guardia) -> None:
+def instalar(guardia: Guardia, dispositivos: Any = None, nombres: Any = None) -> None:
     """Hace que create_app de OpenJarvis incluya las rutas de JARVIS. Idempotente."""
     from openjarvis.server import app as modulo
 
+    dispositivos, nombres = dispositivos or remoto.abrir_dispositivos(), nombres or remoto.Nombres()
     original = getattr(modulo.create_app, "_jarvis_original", modulo.create_app)
 
     @functools.wraps(original)
     def create_app(*args: Any, **kwargs: Any) -> Any:
-        from starlette.middleware.trustedhost import TrustedHostMiddleware
-
         app = original(*args, **kwargs)
         antes = len(app.router.routes)
-        app.include_router(crear_router(guardia))
+        app.include_router(crear_router(guardia, dispositivos))
         # La web captura todo lo que no conoce («/{full_path:path}»): las nuestras van delante.
         rutas = app.router.routes
         rutas[:] = rutas[antes:] + rutas[:antes]
-        app.add_middleware(TrustedHostMiddleware, allowed_hosts=HOSTS)
+        # La última que se añade es la primera por la que se pasa: nada llega a OpenJarvis sin cruzarla.
+        app.add_middleware(remoto.Puerta, dispositivos=dispositivos, nombres=nombres)
         return app
 
     create_app._jarvis_original = original  # type: ignore[attr-defined]
