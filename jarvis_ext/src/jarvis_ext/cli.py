@@ -22,7 +22,7 @@ import sys
 from pathlib import Path
 
 from jarvis_ext import config as jconfig
-from jarvis_ext import herramientas, pausa, permisos, solo_local
+from jarvis_ext import blindaje, herramientas, pausa, permisos, solo_local
 
 PERSONA = Path(__file__).parent / "persona"
 
@@ -62,6 +62,8 @@ def preparar(cfg: jconfig.JarvisConfig | None = None, *, servidor: bool = False)
 
     if cfg.permisos.nube is not True:
         solo_local.instalar()
+    blindaje.instalar([*cfg.permisos.rutas_lectura, *cfg.permisos.rutas_escritura],
+                      solo_ollama=cfg.permisos.nube is not True)
     herramientas.registrar()
     if servidor:
         from openjarvis.core.paths import get_config_dir

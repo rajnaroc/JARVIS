@@ -73,10 +73,4 @@ móvil y la puerta lo rechazaba todo. Arreglado y con test.
 
 ## 6. Roadmap
 
-| Fase | Estado |
-|---|---|
-| 1 Auditoría, 2 Instalación, 3 Core, 4 Herramientas, 5 Interfaz, 7 Automatización | Hechas |
-| 6 Voz | Hecha, a falta de probarla con micrófono |
-| 8 Remoto | Hecha y en uso con un móvil Android |
-| 9 Seguridad y pruebas | **Siguiente** |
-| 10 Versión definitiva | Pendiente |
+Al día en `docs/fase9-seguridad.md`, §5.

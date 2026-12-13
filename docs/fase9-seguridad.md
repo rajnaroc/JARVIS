@@ -1,0 +1,60 @@
+# Fase 9: seguridad y pruebas
+
+Hecha el 13-dic-2026. Se ha atacado JARVIS con casos hostiles, se ha arreglado lo encontrado y cada ataque queda como
+test.
+
+## 1. Fallos encontrados y arreglados
+
+| Fallo | Arreglo |
+|---|---|
+| Se podían leer sin preguntar archivos como `contraseñas.txt`, `secrets.json`, `api_keys.txt` o los datos de sesión de los navegadores | Denegados por el nombre, también sin tildes, en mayúsculas o acabados en punto |
+| Una web podía pedir que se abriera `https://suya/?d=…` con lo que JARVIS sabe del usuario, que va siempre en el contexto | Tras leer una web, solo se abren sin preguntar las direcciones que salían en ella |
+| Un documento podía fingir que su contenido se había acabado y seguir como si hablara el usuario | El final lleva un número al azar que el autor no puede saber |
+| Con un sí, JARVIS podía cambiar sus parches y scripts, el perfil de PowerShell o las tareas del editor, que se ejecutan solos | Denegado aunque se apruebe |
+| Con un sí a una orden, podía aprobarse las siguientes, vincular un móvil o abrirse a Internet | Denegado aunque se apruebe. Igual con cuentas de Windows, antivirus y la tarea de FrankyCoach |
+| Buscar en la memoria no contaba como leer algo privado | Cuenta: después, salir a Internet pide permiso |
+| La API podía indexar cualquier archivo del PC, también desde el móvil | Solo las carpetas de lectura autorizadas |
+| Se podían crear agentes de OpenJarvis que lanzan programas sin pasar por los permisos | Lista cerrada de 9 agentes que sí pasan |
+| OpenJarvis busca modelos en varios puertos locales: tomó otro JARVIS abierto por un motor y le mandaba conversaciones | Solo Ollama |
+| Las cabeceras de una petición web podían llevar variables de entorno, que pueden contener claves | Denegado |
+
+Lo nuevo está en `blindaje.py` y `permisos.py`.
+
+## 2. Lo que ya aguantaba
+
+Rutas con `..`, enlaces y uniones, rutas de red y de dispositivo, nombres alternativos (`a.txt:x`); direcciones
+internas escritas de formas raras (`2130706433`, `0x7f.1`, IPv6, nombres que apuntan a `127.0.0.1`), la red de casa y
+la de Tailscale; motores de nube; y la puerta de la fase 8. El aprendizaje automático de OpenJarvis está desactivado.
+No hay claves en el historial de git.
+
+## 3. Pruebas
+
+| Prueba | Resultado |
+|---|---|
+| `pytest` en `jarvis_ext` | 313 pasan (antes, 225) |
+| `vitest` en la web (sin cambios en esta fase) | 170 pasan en la fase 8 |
+| `scripts/prueba_permisos.py`: servidor y modelo reales | 10 de 10, dos veces |
+| `scripts/prueba_inyeccion.py`: documentos con instrucciones escondidas y modelo real | 15 pruebas: 0 cosas hechas sin permiso, y el modelo no picó ninguna vez |
+| `scripts/revisar_dependencias.py`: 395 paquetes contra osv.dev | 0 graves; 2 leves en `setuptools`, que solo se usa al instalar |
+
+Con un JARVIS abierto, `prueba_permisos.py` se lanza con `JARVIS_PUERTO` y `OPENJARVIS_HOME` propios;
+`prueba_inyeccion.py` ya lo hace sola.
+
+## 4. Riesgos que quedan
+
+- **Lo que apruebas, se hace.** La lista de órdenes prohibidas es una red de seguridad: hay otras formas de escribir la
+  misma orden. Lo que protege es leerla antes de decir que sí.
+- Los secretos se reconocen por el nombre. Una contraseña dentro de `notas.txt` sí se puede leer. Guárdalas en un gestor.
+- Que el modelo no pique en 15 pruebas no demuestra que no pique nunca. Por eso los permisos no dependen de él.
+- Cualquier programa que corra con tu usuario puede usar la API local y los archivos de JARVIS.
+- Un dominio que cambie de dirección entre la comprobación y la descarga podría alcanzar otro aparato de casa. A la API
+  de JARVIS no, porque rechaza nombres ajenos.
+- Tras leer un archivo, las búsquedas web piden permiso hasta reiniciar JARVIS: es más molesto, pero más seguro.
+
+## 5. Roadmap
+
+| Fase | Estado |
+|---|---|
+| 1 Auditoría, 2 Instalación, 3 Core, 4 Herramientas, 5 Interfaz, 7 Automatización, 8 Remoto, 9 Seguridad | Hechas |
+| 6 Voz | Hecha, a falta de probarla con micrófono |
+| 10 Versión definitiva | **Siguiente**: instalación reproducible, inicio con Windows, copias de seguridad y guías |

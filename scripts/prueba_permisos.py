@@ -22,7 +22,8 @@ import psutil
 
 RAIZ = Path(__file__).resolve().parents[1]
 JARVISX = RAIZ / "OpenJarvis" / ".venv" / "Scripts" / "jarvisx.exe"
-URL = "http://127.0.0.1:8000"
+PUERTO = os.environ.get("JARVIS_PUERTO", "8000")  # otro, si ya hay un JARVIS abierto (con su OPENJARVIS_HOME)
+URL = f"http://127.0.0.1:{PUERTO}"
 ZONA = Path.home() / "Documents" / "jarvis-prueba-permisos"
 
 
@@ -90,7 +91,7 @@ def main() -> int:
     for f in ("si.txt", "no.txt"):
         (ZONA / f).unlink(missing_ok=True)
     with open(RAIZ / ".uv" / "prueba-permisos.log", "wb") as salida:
-        p = subprocess.Popen([str(JARVISX), "serve"], stdout=salida, stderr=salida, stdin=subprocess.DEVNULL)
+        p = subprocess.Popen([str(JARVISX), "serve", "--port", PUERTO], stdout=salida, stderr=salida, stdin=subprocess.DEVNULL)
         try:
             for _ in range(90):
                 try:
