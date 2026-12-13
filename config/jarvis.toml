@@ -51,3 +51,9 @@ altavoz = ""
 conversacion_s = 12
 # Hablar encima lo calla. Con altavoces en vez de cascos, ponlo a false: se oiría a sí mismo.
 interrumpir = true
+
+[copias]
+# Copia de seguridad diaria (memoria, tareas, conversaciones y código). En otro disco: si muere C:, sigue ahí.
+carpeta = 'D:\Copias\JARVIS'
+cada_h = 24
+conservar = 14

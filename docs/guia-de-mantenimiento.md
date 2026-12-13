@@ -1,0 +1,86 @@
+# Guía de mantenimiento
+
+Las órdenes se escriben en PowerShell, en la carpeta de JARVIS. `jarvisx` es
+`.\OpenJarvis\.venv\Scripts\jarvisx.exe`.
+
+## Órdenes
+
+| Orden | Qué hace |
+|---|---|
+| `jarvisx app` | Abre la ventana (lo mismo que el icono) |
+| `jarvisx inicio activar` / `desactivar` / `parar` | Arrancar con Windows, sin ventana. Dejarlo. Parar el servidor |
+| `jarvisx copia` | Copia de seguridad ahora |
+| `jarvisx copia listar` / `restaurar [ARCHIVO.zip]` | Ver las copias. Volver a una (la última si no dices cuál) |
+| `jarvisx pausa` | Si está en pausa y por qué |
+| `jarvisx pendientes`, `aprobar ID`, `denegar ID` | Contestar peticiones sin la web |
+| `jarvisx auditoria [N]` | Últimas decisiones, y si alguien ha tocado el registro |
+| `jarvisx movil` | Acceso desde el móvil |
+
+## Copias de seguridad
+
+Se hace una al día, al abrir JARVIS o con él en marcha, en `D:\Copias\JARVIS`. Se guardan las 14 últimas. Cada una se comprueba
+antes de darla por buena.
+
+- **Dentro:** memoria, tareas, registro, identidad, configuración, conversaciones de la ventana y el código con su historial.
+- **Fuera:** modelo y voces (se descargan), móviles vinculados (hay que vincularlos otra vez) y las conversaciones
+  hechas desde el móvil, que están en el móvil.
+- No van cifradas: quien abra ese disco puede leerlas.
+
+Restaurar pide que JARVIS esté cerrado y guarda antes lo que hay, en un archivo `antes-de-restaurar-…zip`. Esos no se
+borran solos.
+
+## Instalar en un ordenador nuevo
+
+1. Saca `jarvis.bundle` del zip de la última copia y clónalo:
+
+   ```powershell
+   git clone jarvis.bundle JARVIS
+   ```
+
+2. Entra en la carpeta y ejecuta el instalador. Si falta algún programa, dice cuál y con qué orden se instala.
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File scripts\instalar.ps1
+   ```
+
+3. En `config\jarvis.toml`, cambia las carpetas por las de ese ordenador. Sin FrankyCoach, pon `activa = false` en `[pausa]`.
+4. Recupera los datos:
+
+   ```powershell
+   .\OpenJarvis\.venv\Scripts\jarvisx.exe copia restaurar C:\ruta\jarvis-AAAAMMDD-HHMMSS.zip
+   ```
+
+Hacen falta Windows 10 u 11, unos 20 GB libres y una gráfica de 8 GB para el modelo de 9B.
+
+## Cambiar algo
+
+- **Permisos, carpetas, pausa, voz, copias:** `config\jarvis.toml`. Reinicia JARVIS.
+- **Modelo o servidor:** `config\config.toml`, y después `jarvisx instalar`.
+- **Web:** en `OpenJarvis\frontend`, y después `scripts\compilar_web.ps1`. Guarda el cambio en `parches\0002`.
+- **Actualizar OpenJarvis:** no es automático. Los parches son para el commit `5d8352a`; con otro hay que rehacerlos y
+  repetir todas las pruebas.
+
+Tras cualquier cambio en el código:
+
+```powershell
+cd jarvis_ext; ..\OpenJarvis\.venv\Scripts\python.exe -m pytest -q
+```
+
+`scripts\revisar_dependencias.py` busca fallos de seguridad conocidos en los paquetes. Pásalo de vez en cuando.
+
+## Si algo falla
+
+| Síntoma | Qué mirar |
+|---|---|
+| «El servidor de JARVIS no ha arrancado» | `C:\Users\<tú>\.openjarvis\servidor.log` |
+| «El puerto 8000 lo está usando otro programa» | Cierra ese programa. Si es un `jarvis serve`, ese no aplica los permisos |
+| No contesta, dice que está en pausa | `jarvisx pausa`. Si existe `PAUSA.txt` en la carpeta de JARVIS, bórralo |
+| No contesta y no está en pausa | Que Ollama esté abierto, y que `ollama list` muestre `qwen3.5:9b` |
+| El móvil no entra | Tailscale encendido en los dos, JARVIS en marcha y `jarvisx movil` |
+| Una tarea programada no se ha hecho | Su historial, en la web. Tras 3 fallos seguidos deja de lanzarse sola |
+| No hay copias nuevas | Que exista el disco D:. El motivo queda en `servidor.log` |
+
+## Quitar JARVIS
+
+`jarvisx inicio desactivar`, `jarvisx movil desactivar`, y borra la carpeta de JARVIS, `C:\Users\<tú>\.openjarvis` y el
+icono. El modelo se quita con `ollama rm qwen3.5:9b`.

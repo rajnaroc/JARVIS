@@ -73,4 +73,4 @@ móvil y la puerta lo rechazaba todo. Arreglado y con test.
 
 ## 6. Roadmap
 
-Al día en `docs/fase9-seguridad.md`, §5.
+Al día en `docs/fase10-version-definitiva.md`, §5.

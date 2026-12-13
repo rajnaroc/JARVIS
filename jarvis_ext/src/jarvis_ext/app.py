@@ -110,6 +110,8 @@ def esperar_cierre(perfil: Path, margen_s: float = 4.0) -> None:
 
 
 def abrir() -> None:
+    from jarvis_ext import config, copias
+
     edge = buscar_edge()
     servidor = None
     estado = estado_servidor()
@@ -118,6 +120,8 @@ def abrir() -> None:
                        "ese no pasa por los permisos de JARVIS.")
     try:
         if estado == "parado":
+            # Con todo cerrado, las conversaciones de la ventana se copian enteras.
+            copias.si_toca(config.cargar().copias)
             servidor = arrancar_servidor()
             esperar_servidor(servidor)
         perfil = carpeta() / "ventana"

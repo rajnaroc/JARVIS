@@ -109,7 +109,7 @@ ORDENES_PROHIBIDAS: tuple[tuple[str, str], ...] = (
     (r"\b(stop-service|set-service|sc(\.exe)?\s+(stop|config|delete))\b.*\b(windefend|mpssvc|wscsvc)\b", "apaga el antivirus o el cortafuegos"),
     (r"\bnet1?(\.exe)?\s+(user|localgroup)\b.*/(add|delete|active)|\b(new|remove|enable)-localuser\b|\badd-localgroupmember\b",
      "cambia las cuentas de Windows"),
-    (r"\bjarvisx?(\.exe)?[\"']?\s+(aprobar|denegar|movil|instalar)\b|/v1/(approvals|jarvis|managed-agents|tools)\b|\.openjarvis\b",
+    (r"\b(jarvisx?(\.exe)?|jarvis_ext(\.cli)?)[\"']?\s+(aprobar|denegar|movil|instalar|copia|inicio)\b|/v1/(approvals|jarvis|managed-agents|tools)\b|\.openjarvis\b",
      "permitiría a JARVIS aprobarse acciones o cambiar sus permisos"),
     (r"\btailscale(\.exe)?[\"']?\s+(funnel|serve|set|up|down|logout)\b", "cambia el acceso desde fuera"),
     (r"\b(unregister|disable|set)-scheduledtask\b.*franky|\bschtasks\b.*/(delete|change|end)\b.*franky", "toca el entreno de FrankyCoach"),

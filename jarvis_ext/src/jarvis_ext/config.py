@@ -92,11 +92,23 @@ class VozConfig:
 
 
 @dataclass(slots=True)
+class CopiasConfig:
+    """Copias de seguridad (ver copias.py)."""
+
+    # mejor en otro disco; "" = sin copias automáticas
+    carpeta: str = ""
+    cada_h: float = 24.0
+    # cuántas se guardan; las más antiguas se borran
+    conservar: int = 14
+
+
+@dataclass(slots=True)
 class JarvisConfig:
     pausa: PausaConfig = field(default_factory=PausaConfig)
     permisos: PermisosConfig = field(default_factory=PermisosConfig)
     voz: VozConfig = field(default_factory=VozConfig)
     automatizacion: AutomatizacionConfig = field(default_factory=AutomatizacionConfig)
+    copias: CopiasConfig = field(default_factory=CopiasConfig)
 
     @property
     def fichero_pausa_manual(self) -> Path:
@@ -113,7 +125,7 @@ def cargar(ruta: Path | None = None) -> JarvisConfig:
     with open(ruta, "rb") as fh:
         datos = tomllib.load(fh)
     for seccion, claves in datos.items():
-        destino = getattr(cfg, seccion, None) if seccion in ("pausa", "permisos", "voz", "automatizacion") else None
+        destino = getattr(cfg, seccion, None) if seccion in ("pausa", "permisos", "voz", "automatizacion", "copias") else None
         if destino is None or not isinstance(claves, dict):
             raise ValueError(f"{ruta}: sección desconocida: [{seccion}]")
         for clave, valor in claves.items():
@@ -127,4 +139,6 @@ def cargar(ruta: Path | None = None) -> JarvisConfig:
     a = cfg.automatizacion
     if not (a.intervalo_min_s >= 60 and a.max_minutos > 0 and a.intentos >= 1 and a.max_fallos >= 1):
         raise ValueError(f"{ruta}: [automatizacion] intervalo_min_s >= 60, max_minutos > 0, intentos y max_fallos >= 1")
+    if not (cfg.copias.cada_h > 0 and cfg.copias.conservar >= 1):
+        raise ValueError(f"{ruta}: [copias] cada_h > 0 y conservar >= 1")
     return cfg

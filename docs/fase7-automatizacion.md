@@ -73,4 +73,4 @@ ejecutor reales de OpenJarvis, pero con fallos provocados, no con el modelo.
 
 ## 7. Roadmap
 
-Al día en `docs/fase9-seguridad.md`, §5.
+Al día en `docs/fase10-version-definitiva.md`, §5.

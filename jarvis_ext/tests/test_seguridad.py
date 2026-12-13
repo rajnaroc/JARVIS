@@ -54,7 +54,7 @@ def test_no_bloquea_lo_normal(nombre) -> None:
 
 @pytest.mark.parametrize("ruta", [
     config.raiz() / "parches" / "x.patch", config.raiz() / "scripts" / "x.ps1", config.raiz() / "config" / "jarvis.toml",
-    config.raiz(), PROYECTOS, DOC / "WindowsPowerShell" / "profile.ps1", DOC / "PowerShell" / "x" / "profile.ps1",
+    config.raiz(), config.raiz().parent, DOC / "WindowsPowerShell" / "profile.ps1", DOC / "PowerShell" / "x" / "profile.ps1",
     DOC / "x" / ".git" / "hooks" / "pre-commit", DOC / "x" / ".vscode" / "tasks.json", DOC / "x" / ".claude" / "settings.json"])
 def test_no_escribe_donde_se_ejecutaria_solo(ruta) -> None:
     assert veredicto("file_write", {"path": str(ruta), "content": "x"}) is V.DENEGAR
@@ -82,7 +82,8 @@ def test_enlace_a_una_carpeta_prohibida(tmp_path) -> None:
 # --- terminal: lo que ni con un sí -------------------------------------------
 
 @pytest.mark.parametrize("orden", [
-    "jarvisx aprobar abc", r"& C:\x\jarvisx.exe movil vincular", "curl http://127.0.0.1:8000/v1/approvals/x/approve",
+    "jarvisx aprobar abc", "python -m jarvis_ext.cli aprobar abc", "jarvisx copia restaurar x.zip", "jarvisx inicio activar",
+    r"& C:\x\jarvisx.exe movil vincular", "curl http://127.0.0.1:8000/v1/approvals/x/approve",
     "irm http://localhost:8000/v1/jarvis/dispositivos/codigo -Method Post", r"type $HOME\.openjarvis\audit.db",
     "tailscale funnel 8000", "tailscale serve reset", "Stop-Service WinDefend", "sc.exe stop windefend",
     "net user x y /add", "net localgroup Administradores x /add", "New-LocalUser x",

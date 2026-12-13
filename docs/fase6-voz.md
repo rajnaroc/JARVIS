@@ -50,6 +50,8 @@ Código: `jarvis_ext/piper.py` (motor registrado en OpenJarvis, idioma por defec
 
 ## 4. Instalar en una copia nueva
 
+Lo hace `scripts/instalar.ps1`. A mano:
+
 ```powershell
 uv pip install -p OpenJarvis\.venv\Scripts\python.exe piper-tts==1.9.1
 ```
@@ -85,4 +87,4 @@ lo que se escribía en esta se perdía.
 
 ## 7. Roadmap
 
-Al día en `docs/fase9-seguridad.md`, §5.
+Al día en `docs/fase10-version-definitiva.md`, §5.

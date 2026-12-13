@@ -10,6 +10,8 @@
     jarvisx app           JARVIS en su propia ventana; arranca el servidor si hace falta
                           (--acceso-directo: pone el icono en el escritorio)
     jarvisx movil         usar JARVIS desde el móvil por Tailscale (activar, vincular, revocar…)
+    jarvisx copia         copia de seguridad ahora (listar, restaurar)
+    jarvisx inicio        arrancar con Windows en segundo plano (activar, desactivar, parar)
     jarvisx <otra cosa>   igual que `jarvis <otra cosa>` (chat, ask, serve, doctor...),
                           con la pausa de FrankyCoach, las herramientas de JARVIS y sus permisos
 """
@@ -68,7 +70,7 @@ def preparar(cfg: jconfig.JarvisConfig | None = None, *, servidor: bool = False)
     if servidor:
         from openjarvis.core.paths import get_config_dir
 
-        from jarvis_ext import automatizacion, espanol, piper, web  # aquí: FastAPI tarda y la consola no lo necesita
+        from jarvis_ext import automatizacion, copias, espanol, piper, web  # aquí: FastAPI tarda y la consola no lo necesita
 
         permisos.caducar_pendientes()
         web.instalar(guardia)
@@ -76,6 +78,7 @@ def preparar(cfg: jconfig.JarvisConfig | None = None, *, servidor: bool = False)
         espanol.instalar()
         automatizacion.instalar(cfg.automatizacion, guardia,
                                 automatizacion.Registro(get_config_dir() / "automatizacion.db"))
+        copias.Vigilante(cfg.copias).start()
     # En un servidor, o sin nadie delante de la consola, se pregunta por la cola de aprobaciones.
     confirmador: permisos.Confirmador = (
         permisos.ConfirmadorCola(cfg.permisos.espera_s) if servidor or not sys.stdin.isatty()
@@ -184,6 +187,18 @@ def main(argv: list[str] | None = None) -> None:
         from jarvis_ext import remoto
 
         remoto.main(argv[1:])
+        return
+
+    if argv[:1] == ["copia"]:
+        from jarvis_ext import copias
+
+        copias.main(jconfig.cargar().copias, argv[1:])
+        return
+
+    if argv[:1] == ["inicio"]:
+        from jarvis_ext import inicio
+
+        inicio.main(argv[1:])
         return
 
     if argv[:1] == ["app"]:

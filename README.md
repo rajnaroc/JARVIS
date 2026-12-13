@@ -1,0 +1,26 @@
+# JARVIS
+
+Asistente personal que funciona entero en este ordenador: chat, voz, archivos, aplicaciones, terminal, búsquedas,
+tareas programadas y acceso desde el móvil. Está hecho sobre [OpenJarvis](https://github.com/open-jarvis/OpenJarvis),
+con permisos propios: todo lo que cambia algo te pide un sí.
+
+| Quiero… | Está en |
+|---|---|
+| Usarlo | [docs/guia-de-uso.md](docs/guia-de-uso.md) |
+| Instalarlo, actualizarlo, copias de seguridad, arreglarlo si falla | [docs/guia-de-mantenimiento.md](docs/guia-de-mantenimiento.md) |
+| Saber qué protege y qué no | [docs/fase9-seguridad.md](docs/fase9-seguridad.md) |
+| Ver cómo se hizo cada parte | `docs/fase1-…` a `docs/fase10-…` |
+
+## Carpetas
+
+| Carpeta | Qué hay |
+|---|---|
+| `jarvis_ext/` | El código propio y sus tests |
+| `config/` | `jarvis.toml` (permisos, pausa, voz, copias) y `config.toml` (OpenJarvis) |
+| `parches/` | Cambios en OpenJarvis: agentes y web |
+| `scripts/` | Instalador, compilar la web y pruebas con el modelo de verdad |
+| `OpenJarvis/`, `.uv/` | Se descargan al instalar; no están en git |
+
+Los datos (memoria, tareas, registro, conversaciones) están en `C:\Users\<tú>\.openjarvis`.
+
+Arranca siempre con el icono o con `jarvisx`. La orden `jarvis` es la de OpenJarvis y **no aplica los permisos**.

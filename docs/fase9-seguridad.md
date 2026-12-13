@@ -53,8 +53,4 @@ Con un JARVIS abierto, `prueba_permisos.py` se lanza con `JARVIS_PUERTO` y `OPEN
 
 ## 5. Roadmap
 
-| Fase | Estado |
-|---|---|
-| 1 Auditoría, 2 Instalación, 3 Core, 4 Herramientas, 5 Interfaz, 7 Automatización, 8 Remoto, 9 Seguridad | Hechas |
-| 6 Voz | Hecha, a falta de probarla con micrófono |
-| 10 Versión definitiva | **Siguiente**: instalación reproducible, inicio con Windows, copias de seguridad y guías |
+Al día en `docs/fase10-version-definitiva.md`, §5.
