@@ -9,6 +9,7 @@ con permisos propios: todo lo que cambia algo te pide un sí.
 | Usarlo | [docs/guia-de-uso.md](docs/guia-de-uso.md) |
 | Instalarlo, actualizarlo, copias de seguridad, arreglarlo si falla | [docs/guia-de-mantenimiento.md](docs/guia-de-mantenimiento.md) |
 | Saber qué protege y qué no | [docs/fase9-seguridad.md](docs/fase9-seguridad.md) |
+| Entender el núcleo animado y sus colores | [docs/aspecto.md](docs/aspecto.md) |
 | Ver cómo se hizo cada parte | `docs/fase1-…` a `docs/fase10-…` |
 
 ## Carpetas

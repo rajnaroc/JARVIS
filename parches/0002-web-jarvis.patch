@@ -19,7 +19,7 @@ index eeced65..2cd1d43 100644
  <body>
    <div id="root"></div>
 diff --git a/frontend/src/App.tsx b/frontend/src/App.tsx
-index af442ff..959f30e 100644
+index af442ff..22cf6d4 100644
 --- a/frontend/src/App.tsx
 +++ b/frontend/src/App.tsx
 @@ -2,9 +2,10 @@ import { useEffect, useState, useCallback, useRef } from 'react';
@@ -65,7 +65,18 @@ index af442ff..959f30e 100644
    // Apply theme class to <html>
    useEffect(() => {
      const root = document.documentElement;
-@@ -89,51 +78,13 @@ export default function App() {
+@@ -56,6 +45,10 @@ export default function App() {
+     else if (settings.theme === 'light') root.classList.add('light');
+   }, [settings.theme]);
+ 
++  useEffect(() => {
++    document.documentElement.classList.toggle('sin-animaciones', !settings.animaciones);
++  }, [settings.animaciones]);
++
+   // Sync overlay conversations into the main app
+   const importOverlay = useAppStore((s) => s.importOverlayConversation);
+   useEffect(() => {
+@@ -89,51 +82,13 @@ export default function App() {
      fetchServerInfo().then(setServerInfo).catch(() => {});
    }, [setupDone, setServerInfo]);
  
@@ -120,7 +131,7 @@ index af442ff..959f30e 100644
  
    // Fire model_changed when the user switches models. First mount is
    // not a "change" — only emit when both prev and current are real and
-@@ -194,9 +145,10 @@ export default function App() {
+@@ -194,9 +149,10 @@ export default function App() {
        <Routes>
          <Route element={<Layout />}>
            <Route index element={<ChatPage />} />
@@ -133,7 +144,7 @@ index af442ff..959f30e 100644
            <Route path="data-sources" element={<DataSourcesPage />} />
            <Route path="agents" element={<AgentsPage />} />
            <Route path="logs" element={<LogsPage />} />
-@@ -204,9 +156,6 @@ export default function App() {
+@@ -204,9 +160,6 @@ export default function App() {
        </Routes>
        <Toaster position="bottom-right" />
        {commandPaletteOpen && <CommandPalette />}
@@ -144,10 +155,15 @@ index af442ff..959f30e 100644
    );
  }
 diff --git a/frontend/src/components/ApprovalBell.tsx b/frontend/src/components/ApprovalBell.tsx
-index 19913f9..9aca37f 100644
+index 19913f9..014e191 100644
 --- a/frontend/src/components/ApprovalBell.tsx
 +++ b/frontend/src/components/ApprovalBell.tsx
-@@ -5,19 +5,19 @@ import type { PendingApproval } from '../lib/api';
+@@ -1,23 +1,24 @@
+ import { useCallback, useEffect, useRef, useState } from 'react';
++import { useNucleo } from '../lib/nucleo';
+ import { Bell, CheckCircle, ChevronDown, ChevronUp, Clock, XCircle } from 'lucide-react';
+ import { approveAction, denyAction, fetchPendingApprovals } from '../lib/api';
+ import type { PendingApproval } from '../lib/api';
  
  const TIER_STYLES: Record<string, { label: string; color: string; bg: string }> = {
    trivial: { label: 'Trivial', color: 'var(--color-text-secondary)', bg: 'color-mix(in srgb, var(--color-text-secondary) 10%, transparent)' },
@@ -174,7 +190,7 @@ index 19913f9..9aca37f 100644
  }
  
  export function ApprovalBell() {
-@@ -25,11 +25,17 @@ export function ApprovalBell() {
+@@ -25,11 +26,17 @@ export function ApprovalBell() {
    const [open, setOpen] = useState(false);
    const [expanded, setExpanded] = useState<Record<string, boolean>>({});
    const [processing, setProcessing] = useState<Record<string, boolean>>({});
@@ -193,7 +209,7 @@ index 19913f9..9aca37f 100644
      } catch {
        // backend may not be running yet
      }
-@@ -37,10 +43,15 @@ export function ApprovalBell() {
+@@ -37,10 +44,16 @@ export function ApprovalBell() {
  
    useEffect(() => {
      load();
@@ -204,13 +220,14 @@ index 19913f9..9aca37f 100644
  
 +  // Se ve en la pestaña aunque estés en otra
 +  useEffect(() => {
++    useNucleo.setState({ permiso: approvals.length > 0 });
 +    document.title = approvals.length > 0 ? `(${approvals.length}) Permiso pendiente · JARVIS` : 'JARVIS';
 +  }, [approvals.length]);
 +
    useEffect(() => {
      if (!open) return;
      const handler = (e: MouseEvent) => {
-@@ -80,8 +91,8 @@ export function ApprovalBell() {
+@@ -80,8 +93,8 @@ export function ApprovalBell() {
        <button
          onClick={() => setOpen(o => !o)}
          className="relative p-2 rounded-lg transition-colors cursor-pointer"
@@ -221,7 +238,7 @@ index 19913f9..9aca37f 100644
          style={{
            color: count > 0 ? 'var(--color-text)' : 'var(--color-text-secondary)',
            background: open
-@@ -107,7 +118,7 @@ export function ApprovalBell() {
+@@ -107,7 +120,7 @@ export function ApprovalBell() {
          <div
            className="absolute right-0 top-full mt-1 rounded-xl shadow-2xl overflow-hidden flex flex-col"
            style={{
@@ -230,7 +247,7 @@ index 19913f9..9aca37f 100644
              maxHeight: '500px',
              background: 'var(--color-bg-secondary)',
              border: '1px solid var(--color-border)',
-@@ -121,7 +132,7 @@ export function ApprovalBell() {
+@@ -121,7 +134,7 @@ export function ApprovalBell() {
              <div className="flex items-center gap-2">
                <Bell size={13} style={{ color: 'var(--color-accent)' }} />
                <span className="text-sm font-semibold" style={{ color: 'var(--color-text)' }}>
@@ -239,7 +256,7 @@ index 19913f9..9aca37f 100644
                </span>
              </div>
              {count > 0 && (
-@@ -132,7 +143,7 @@ export function ApprovalBell() {
+@@ -132,7 +145,7 @@ export function ApprovalBell() {
                    color: 'var(--color-error)',
                  }}
                >
@@ -248,7 +265,7 @@ index 19913f9..9aca37f 100644
                </span>
              )}
            </div>
-@@ -143,7 +154,7 @@ export function ApprovalBell() {
+@@ -143,7 +156,7 @@ export function ApprovalBell() {
                <div className="flex flex-col items-center justify-center py-12 gap-2">
                  <CheckCircle size={26} style={{ color: 'var(--color-text-secondary)', opacity: 0.35 }} />
                  <span className="text-sm" style={{ color: 'var(--color-text-secondary)' }}>
@@ -257,7 +274,7 @@ index 19913f9..9aca37f 100644
                  </span>
                </div>
              ) : (
-@@ -188,8 +199,8 @@ export function ApprovalBell() {
+@@ -188,8 +201,8 @@ export function ApprovalBell() {
  
                      {/* Description */}
                      <p
@@ -268,7 +285,7 @@ index 19913f9..9aca37f 100644
                      >
                        {action.description}
                      </p>
-@@ -204,7 +215,7 @@ export function ApprovalBell() {
+@@ -204,7 +217,7 @@ export function ApprovalBell() {
                          }
                        >
                          {isExpanded ? <ChevronUp size={11} /> : <ChevronDown size={11} />}
@@ -277,7 +294,7 @@ index 19913f9..9aca37f 100644
                        </button>
                      )}
  
-@@ -237,7 +248,7 @@ export function ApprovalBell() {
+@@ -237,7 +250,7 @@ export function ApprovalBell() {
                          }}
                        >
                          <CheckCircle size={12} />
@@ -286,7 +303,7 @@ index 19913f9..9aca37f 100644
                        </button>
                        <button
                          onClick={() => handleDeny(action.id)}
-@@ -250,7 +261,7 @@ export function ApprovalBell() {
+@@ -250,7 +263,7 @@ export function ApprovalBell() {
                          }}
                        >
                          <XCircle size={12} />
@@ -364,10 +381,10 @@ index 408077b..66f42e3 100644
            )}
          </div>
 diff --git a/frontend/src/components/Chat/ChatArea.tsx b/frontend/src/components/Chat/ChatArea.tsx
-index ed886b0..8d13c0c 100644
+index ed886b0..c3fd6a8 100644
 --- a/frontend/src/components/Chat/ChatArea.tsx
 +++ b/frontend/src/components/Chat/ChatArea.tsx
-@@ -1,19 +1,17 @@
+@@ -1,19 +1,20 @@
 -import { useRef, useEffect, useState, useCallback } from 'react';
 -import { useNavigate } from 'react-router';
 +import { useRef, useEffect } from 'react';
@@ -379,6 +396,9 @@ index ed886b0..8d13c0c 100644
  import { stripThinkTags } from '../../lib/message-text';
 -import { Sparkles, PanelRightOpen, PanelRightClose, Database, MessageSquare, X } from 'lucide-react';
 -import { listConnectors } from '../../lib/connectors-api';
++import { ETIQUETAS, modoNucleo, useNucleo } from '../../lib/nucleo';
++import { useEstado } from '../../lib/jarvis';
++import { Nucleo } from '../Jarvis/Nucleo';
 +import { PanelRightOpen, PanelRightClose } from 'lucide-react';
  
  function getGreeting(): string {
@@ -392,7 +412,7 @@ index ed886b0..8d13c0c 100644
  }
  
  export function ChatArea() {
-@@ -22,7 +20,6 @@ export function ChatArea() {
+@@ -22,7 +23,6 @@ export function ChatArea() {
    const streamState = useAppStore((s) => s.streamState);
    const systemPanelOpen = useAppStore((s) => s.systemPanelOpen);
    const toggleSystemPanel = useAppStore((s) => s.toggleSystemPanel);
@@ -400,7 +420,7 @@ index ed886b0..8d13c0c 100644
    const listRef = useRef<HTMLDivElement>(null);
    const shouldAutoScroll = useRef(true);
    const wasStreaming = useRef(false);
-@@ -87,16 +84,6 @@ export function ChatArea() {
+@@ -87,16 +87,6 @@ export function ChatArea() {
    }, [activeId, messages, streamState.isStreaming, isCurrentChatStreaming, voiceOutputEnabled, voiceAutoplay]);
    const currentStreamContent = isCurrentChatStreaming ? streamState.content : '';
  
@@ -417,12 +437,30 @@ index ed886b0..8d13c0c 100644
    useEffect(() => {
      // Sending a message always pins the view to the bottom, even if the
      // user had scrolled up to read earlier messages.
-@@ -135,46 +122,17 @@ export function ChatArea() {
+@@ -130,102 +120,48 @@ export function ChatArea() {
+ 
+   const isEmpty = messages.length === 0 && !isCurrentChatStreaming;
+ 
++  const animado = useAppStore((s) => s.settings.animaciones);
++  const { escucha, permiso } = useNucleo();
++  const hablando = useTtsStore((s) => s.state === 'speaking');
++  const { estado, fallo } = useEstado(10_000);
++  const modo = modoNucleo({
++    fallo, permiso, escucha, hablando,
++    generando: isCurrentChatStreaming, conTexto: streamState.content !== '', pausa: estado?.pausa.activa ?? false,
++  });
++
+   const PanelIcon = systemPanelOpen ? PanelRightClose : PanelRightOpen;
+ 
    return (
-     <div className="flex flex-col h-full">
+-    <div className="flex flex-col h-full">
++    <div className="flex flex-col h-full relative">
++      <div className="nucleo" data-fondo={!isEmpty} data-modo={modo}>
++        <Nucleo modo={modo} animado={animado} />
++      </div>
        {/* Toggle bar */}
 -      <div className="flex items-center justify-end px-3 py-1.5 shrink-0">
-+      <div className="hidden lg:flex items-center justify-end pl-3 pr-12 py-1.5 shrink-0">
++      <div className="hidden lg:flex items-center justify-end pl-3 pr-12 py-1.5 shrink-0 relative">
          <button
            onClick={toggleSystemPanel}
            className="p-1.5 rounded-md transition-colors cursor-pointer"
@@ -466,30 +504,28 @@ index ed886b0..8d13c0c 100644
        <div
          ref={listRef}
          onScroll={handleScroll}
-@@ -183,49 +141,20 @@ export function ChatArea() {
+-        className="flex-1 overflow-y-auto"
++        className="flex-1 overflow-y-auto relative"
+       >
          {isEmpty ? (
-           <div className="flex flex-col items-center justify-center h-full px-4">
-             <div
+-          <div className="flex flex-col items-center justify-center h-full px-4">
+-            <div
 -              className="w-12 h-12 rounded-2xl flex items-center justify-center mb-4"
 -              style={{ background: 'var(--color-accent-subtle)', color: 'var(--color-accent)' }}
 -            >
 -              <Sparkles size={24} />
 -            </div>
-+              aria-hidden="true"
-+              className="w-16 h-16 rounded-full mb-5"
-+              style={{
-+                border: '2px solid var(--color-accent)',
-+                boxShadow: '0 0 24px var(--color-accent-glow), inset 0 0 18px var(--color-accent-glow)',
-+              }}
-+            />
++          <div className="flex flex-col items-center h-full px-4" style={{ paddingTop: 'calc(var(--nucleo) + 3.5vh)' }}>
++            <p className="hud-estado mb-3" data-modo={modo}>{ETIQUETAS[modo]}</p>
              <h2 className="text-xl font-semibold mb-2" style={{ color: 'var(--color-text)' }}>
                {getGreeting()}
              </h2>
-             <p className="text-sm text-center max-w-sm mb-6" style={{ color: 'var(--color-text-secondary)' }}>
+-            <p className="text-sm text-center max-w-sm mb-6" style={{ color: 'var(--color-text-secondary)' }}>
 -              Ask anything. Your AI runs locally — private, fast, and always available.
++            <p className="text-sm text-center max-w-sm" style={{ color: 'var(--color-text-secondary)' }}>
 +              Pregúntame por el ordenador, tus archivos o lo que necesites. Antes de cambiar algo, te pediré permiso.
              </p>
- 
+-
 -            {/* Quick action hints */}
 -            <div className="flex gap-3">
 -              <button
@@ -1902,6 +1938,440 @@ index 0000000..3e91f43
 +    </div>
 +  );
 +}
+diff --git a/frontend/src/components/Jarvis/Nucleo.tsx b/frontend/src/components/Jarvis/Nucleo.tsx
+new file mode 100644
+index 0000000..dcc6f85
+--- /dev/null
++++ b/frontend/src/components/Jarvis/Nucleo.tsx
+@@ -0,0 +1,428 @@
++// El núcleo: anillos cian alrededor de una esfera holográfica dorada. Se mueve según lo que hace JARVIS (lib/nucleo.ts).
++//
++// Comparte la gráfica con el modelo, así que gasta poco: los anillos se dibujan una vez y luego solo se giran, va a
++// 30 fotogramas por segundo (15 con la ventana en segundo plano), y con la pausa de FrankyCoach o las animaciones
++// quitadas pinta un solo fotograma y se para.
++import { useEffect, useRef } from 'react';
++import { nivel, type Modo } from '../../lib/nucleo';
++
++const TAU = Math.PI * 2;
++const DPR_MAX = 1.5;
++
++type Color = [number, number, number];
++const CIAN: Color = [88, 214, 240];
++const AMBAR: Color = [255, 176, 46];
++const GRIS: Color = [112, 138, 156];
++const ROJO: Color = [255, 98, 88];
++
++interface Aire {
++  anillos: Color;
++  /** Giro de los anillos y de la esfera, 1 = tranquilo. */
++  giro: number;
++  /** Fuerza de la esfera, 0 a 1. */
++  esfera: number;
++  /** Cuánto se sueltan los fragmentos de la esfera, 0 a 1. */
++  caos: number;
++}
++
++const AIRES: Record<Modo, Aire> = {
++  reposo: { anillos: CIAN, giro: 1, esfera: 0.85, caos: 0.12 },
++  escuchando: { anillos: CIAN, giro: 1.6, esfera: 0.9, caos: 0.2 },
++  pensando: { anillos: CIAN, giro: 5, esfera: 1, caos: 0.85 },
++  respondiendo: { anillos: CIAN, giro: 2.6, esfera: 1, caos: 0.4 },
++  hablando: { anillos: CIAN, giro: 1.8, esfera: 1, caos: 0.25 },
++  permiso: { anillos: AMBAR, giro: 0.6, esfera: 0.8, caos: 0.1 },
++  pausa: { anillos: GRIS, giro: 0, esfera: 0.22, caos: 0 },
++  'sin-conexion': { anillos: ROJO, giro: 0.3, esfera: 0.12, caos: 0.5 },
++};
++
++const tinta = (c: Color, a: number) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
++
++// ── Anillos ───────────────────────────────────────────────────────────
++
++type Pincel = (g: CanvasRenderingContext2D, r: number, c: Color) => void;
++
++function arco(g: CanvasRenderingContext2D, r: number, desde: number, hasta: number, ancho: number, estilo: string) {
++  g.beginPath();
++  g.arc(0, 0, r, desde, hasta);
++  g.lineWidth = ancho;
++  g.strokeStyle = estilo;
++  g.stroke();
++}
++
++/** Marcas repartidas en un arco. `forma` dibuja una, mirando hacia fuera (eje x). */
++function marcas(g: CanvasRenderingContext2D, r: number, desde: number, hasta: number, cuantas: number, forma: (i: number) => void) {
++  for (let i = 0; i < cuantas; i++) {
++    g.save();
++    g.rotate(desde + ((hasta - desde) * i) / cuantas);
++    g.translate(r, 0);
++    forma(i);
++    g.restore();
++  }
++}
++
++// De fuera adentro, con su giro (vueltas por segundo en reposo). `u` es el radio total.
++const ANILLOS: { giro: number; pintar: Pincel }[] = [
++  {
++    giro: 0.012,
++    pintar: (g, u, c) => {
++      arco(g, u * 0.97, 0, TAU, u * 0.006, tinta(c, 0.5));
++      arco(g, u * 0.965, -0.7, 1.75, u * 0.028, tinta(c, 0.85));
++      for (const [a, b] of [[-1.78, -1.55], [-2.6, -2.35], [-1.12, -0.9]]) arco(g, u * 0.965, a, b, u * 0.045, tinta(c, 0.6));
++    },
++  },
++  {
++    giro: -0.02,
++    pintar: (g, u, c) => {
++      arco(g, u * 0.87, 0.4, 4.4, u * 0.005, tinta(c, 0.45));
++      marcas(g, u * 0.87, 4.5, 6.6, 34, () => { g.fillStyle = tinta(c, 0.6); g.fillRect(-u * 0.004, -u * 0.004, u * 0.009, u * 0.009); });
++      marcas(g, u * 0.82, 0.5, 1.5, 9, (i) => { g.fillStyle = tinta(c, 0.25 + i * 0.07); g.fillRect(-u * 0.014, -u * 0.016, u * 0.028, u * 0.032); });
++    },
++  },
++  {
++    giro: 0.03,
++    pintar: (g, u, c) => {
++      arco(g, u * 0.745, 0, TAU, u * 0.03, tinta(c, 0.11));
++      for (const [a, b] of [[-1.75, -1.25], [2.1, 2.5]]) arco(g, u * 0.745, a, b, u * 0.055, tinta(c, 0.42));
++      arco(g, u * 0.7, 3.4, 5.2, u * 0.006, tinta(c, 0.7));
++    },
++  },
++  {
++    giro: -0.045,
++    pintar: (g, u, c) => {
++      const celda = () => {
++        g.beginPath();
++        g.ellipse(0, 0, u * 0.022, u * 0.014, 0, 0, TAU);
++        g.lineWidth = u * 0.006;
++        g.strokeStyle = tinta(c, 0.7);
++        g.stroke();
++      };
++      marcas(g, u * 0.615, -1.6, 0.3, 19, celda);
++      marcas(g, u * 0.615, 1.2, 2.2, 10, celda);
++      marcas(g, u * 0.615, 2.65, 3.75, 20, () => { g.fillStyle = tinta(c, 0.85); g.fillRect(-u * 0.024, -u * 0.01, u * 0.048, u * 0.021); });
++    },
++  },
++  {
++    giro: 0.06,
++    pintar: (g, u, c) => {
++      arco(g, u * 0.545, 0, TAU, u * 0.004, tinta(c, 0.5));
++      marcas(g, u * 0.525, 0, TAU, 120, (i) => {
++        const largo = i % 10 === 0 ? 0.026 : 0.012;
++        g.fillStyle = tinta(c, i % 10 === 0 ? 0.8 : 0.4);
++        g.fillRect(-u * largo, -u * 0.0025, u * largo, u * 0.005);
++      });
++    },
++  },
++  {
++    giro: -0.09,
++    pintar: (g, u, c) => {
++      g.shadowColor = tinta(c, 0.9);
++      g.shadowBlur = u * 0.06;
++      arco(g, u * 0.455, 0, TAU, u * 0.012, tinta(c, 0.9));
++      arco(g, u * 0.455, 0.4, 1.5, u * 0.024, tinta(c, 1));
++      arco(g, u * 0.455, 3.3, 4.1, u * 0.024, tinta(c, 1));
++      marcas(g, u * 0.455, 0, TAU, 7, () => { g.fillStyle = tinta(c, 1); g.fillRect(-u * 0.016, -u * 0.009, u * 0.03, u * 0.018); });
++    },
++  },
++];
++
++function pintarAnillos(lado: number, c: Color): HTMLCanvasElement[] {
++  return ANILLOS.map(({ pintar }) => {
++    const lienzo = document.createElement('canvas');
++    lienzo.width = lienzo.height = lado;
++    const g = lienzo.getContext('2d');
++    if (g) {
++      g.translate(lado / 2, lado / 2);
++      pintar(g, lado / 2, c);
++    }
++    return lienzo;
++  });
++}
++
++// ── Esfera ────────────────────────────────────────────────────────────
++
++/** Azar con semilla: la esfera es siempre la misma. */
++function azar(semilla: number) {
++  let s = semilla;
++  return () => {
++    s = (s * 1664525 + 1013904223) % 4294967296;
++    return s / 4294967296;
++  };
++}
++
++interface Punto { x: number; y: number; z: number; suelto: number; fase: number }
++interface Trazo { puntos: [number, number, number][]; giro: number; suelto: number; fase: number }
++
++function crearEsfera(): { puntos: Punto[]; trazos: Trazo[] } {
++  const r = azar(42);
++  const puntos: Punto[] = [];
++  for (let i = 0; i < 380; i++) {
++    const y = 1 - (2 * (i + 0.5)) / 380;
++    const a = i * 2.399963;
++    const h = Math.sqrt(1 - y * y);
++    const hondo = r() < 0.25 ? 0.45 + r() * 0.4 : 1;
++    puntos.push({ x: Math.cos(a) * h * hondo, y: y * hondo, z: Math.sin(a) * h * hondo, suelto: r() ** 3, fase: r() * TAU });
++  }
++  const trazos: Trazo[] = [];
++  for (let i = 0; i < 64; i++) {
++    // Trozos de círculo sobre la esfera, en planos inclinados al azar
++    const incl = r() * Math.PI;
++    const gir = r() * TAU;
++    const radio = i % 5 === 0 ? 0.5 + r() * 0.3 : 0.94 + r() * 0.1;
++    const alto = (r() - 0.5) * 1.5;
++    const ancho = Math.sqrt(Math.max(0.05, 1 - alto * alto));
++    const desde = r() * TAU;
++    const largo = 0.4 + r() * 2.2;
++    const n = Math.ceil(largo * 8);
++    const linea: [number, number, number][] = [];
++    for (let k = 0; k <= n; k++) {
++      const a = desde + (largo * k) / n;
++      const [x, y, z] = [Math.cos(a) * ancho, alto, Math.sin(a) * ancho];
++      const y2 = y * Math.cos(incl) - z * Math.sin(incl);
++      const z2 = y * Math.sin(incl) + z * Math.cos(incl);
++      linea.push([(x * Math.cos(gir) - y2 * Math.sin(gir)) * radio, (x * Math.sin(gir) + y2 * Math.cos(gir)) * radio, z2 * radio]);
++    }
++    trazos.push({ puntos: linea, giro: (r() - 0.5) * 1.4, suelto: r(), fase: r() * TAU });
++  }
++  return { puntos, trazos };
++}
++
++const ESFERA = crearEsfera();
++
++interface Estado { color: Color; giro: number; esfera: number; caos: number; nivel: number; entrada: number; tiempo: number; vuelta: number }
++
++function pintarEsfera(g: CanvasRenderingContext2D, u: number, e: Estado, claro: boolean) {
++  const radio = u * 0.415 * (1 + e.nivel * 0.16 + Math.sin(e.tiempo * 1.3) * 0.012);
++  const cosI = Math.cos(0.42);
++  const senI = Math.sin(0.42);
++  const proyectar = (x: number, y: number, z: number, giro: number, k: number): [number, number, number] => {
++    const c = Math.cos(giro);
++    const s = Math.sin(giro);
++    const x1 = x * c + z * s;
++    const z1 = z * c - x * s;
++    const y2 = y * cosI - z1 * senI;
++    const z2 = y * senI + z1 * cosI;
++    const p = (radio * k) / (1 - z2 * 0.22);
++    return [x1 * p, y2 * p, z2];
++  };
++
++  const halo = g.createRadialGradient(0, 0, 0, 0, 0, radio * 1.35);
++  halo.addColorStop(0, `rgba(255,150,30,${0.2 * e.esfera})`);
++  halo.addColorStop(0.7, `rgba(255,140,20,${(0.3 + e.nivel * 0.3) * e.esfera})`);
++  halo.addColorStop(1, 'rgba(255,120,0,0)');
++  g.fillStyle = halo;
++  g.fillRect(-radio * 1.4, -radio * 1.4, radio * 2.8, radio * 2.8);
++
++  const [oro, brasa] = claro ? ['196,108,0', '170,70,0'] : ['255,196,84', '255,132,24'];
++  g.lineWidth = Math.max(1, u * 0.006);
++  for (const t of ESFERA.trazos) {
++    const onda = Math.sin(e.tiempo * (0.6 + t.suelto) + t.fase);
++    const k = 1 + e.caos * t.suelto * 0.3 * (0.5 + 0.5 * onda);
++    const giro = e.vuelta * (1 + t.giro);
++    g.beginPath();
++    let fondo = 0;
++    t.puntos.forEach(([x, y, z], i) => {
++      const [px, py, pz] = proyectar(x, y, z, giro, k);
++      fondo += pz;
++      if (i === 0) g.moveTo(px, py);
++      else g.lineTo(px, py);
++    });
++    const cerca = 0.5 + (0.5 * fondo) / t.puntos.length;
++    const brillo = (0.3 + 0.7 * cerca) * (0.7 + 0.3 * onda) * e.esfera;
++    g.strokeStyle = `rgba(${t.suelto > 0.5 ? brasa : oro},${brillo})`;
++    g.stroke();
++  }
++
++  // Puntos por tramos de profundidad: cuatro rellenos en vez de cientos
++  const tramos: Path2D[] = [new Path2D(), new Path2D(), new Path2D(), new Path2D()];
++  for (const p of ESFERA.puntos) {
++    const k = 1 + p.suelto * (e.caos * 0.45 * (0.5 + 0.5 * Math.sin(e.tiempo * 1.7 + p.fase)) + e.nivel * 0.35);
++    const [px, py, pz] = proyectar(p.x, p.y, p.z, e.vuelta, k);
++    const lado = u * (0.006 + 0.008 * (0.5 + 0.5 * pz));
++    tramos[Math.min(3, Math.max(0, Math.floor((pz + 1) * 2)))].rect(px - lado / 2, py - lado / 2, lado, lado);
++  }
++  tramos.forEach((t, i) => {
++    g.fillStyle = `rgba(${oro},${(0.3 + i * 0.24) * e.esfera})`;
++    g.fill(t);
++  });
++}
++
++function pintarNombre(g: CanvasRenderingContext2D, u: number, e: Estado, claro: boolean) {
++  const fondo = g.createRadialGradient(0, 0, 0, 0, 0, u * 0.3);
++  fondo.addColorStop(0, claro ? 'rgba(249,249,249,0.85)' : 'rgba(4,12,22,0.78)');
++  fondo.addColorStop(1, claro ? 'rgba(249,249,249,0)' : 'rgba(4,12,22,0)');
++  g.globalCompositeOperation = 'source-over';
++  g.save();
++  g.scale(1, 0.45);
++  g.fillStyle = fondo;
++  g.fillRect(-u * 0.3, -u * 0.3, u * 0.6, u * 0.6);
++  g.restore();
++  g.font = `600 ${u * 0.108}px 'Geist Variable', 'Segoe UI', sans-serif`;
++  g.textAlign = 'center';
++  g.textBaseline = 'middle';
++  g.letterSpacing = `${u * 0.012}px`;
++  g.shadowColor = tinta(e.color, 0.8);
++  g.shadowBlur = claro ? 0 : u * 0.04;
++  g.fillStyle = claro ? '#0b3a4a' : `rgba(222,248,255,${0.6 + 0.4 * e.esfera})`;
++  // Las letras van cortadas por una línea, como en la película
++  for (const [y, alto, dx] of [[-0.1, 0.108, 0], [0.014, 0.1, u * 0.005]]) {
++    g.save();
++    g.beginPath();
++    g.rect(-u * 0.4, u * y, u * 0.8, u * alto);
++    g.clip();
++    g.fillText('J.A.R.V.I.S', dx + u * 0.006, 0);
++    g.restore();
++  }
++  g.shadowBlur = 0;
++}
++
++const esClaro = () => {
++  const c = document.documentElement.classList;
++  return c.contains('light') || (!c.contains('dark') && !matchMedia('(prefers-color-scheme: dark)').matches);
++};
++
++const mezcla = (a: number, b: number, k: number) => a + (b - a) * k;
++
++interface Props {
++  modo: Modo;
++  animado: boolean;
++}
++
++export function Nucleo({ modo, animado }: Props) {
++  const ref = useRef<HTMLCanvasElement>(null);
++  const modoRef = useRef(modo);
++  const despertar = useRef<() => void>(() => undefined);
++  modoRef.current = modo;
++
++  useEffect(() => {
++    const lienzo = ref.current;
++    const g = lienzo?.getContext('2d');
++    if (!lienzo || !g) return;
++    // No se mira prefers-reduced-motion: mucha gente quita las animaciones de Windows por rapidez, y aquí hay un
++    // interruptor propio en Ajustes.
++    const quieto = !animado;
++    const sprites = new Map<string, HTMLCanvasElement[]>();
++    const a0 = AIRES[modoRef.current];
++    const e: Estado = {
++      color: [...a0.anillos], giro: a0.giro, esfera: a0.esfera, caos: a0.caos, nivel: 0,
++      entrada: quieto ? 1 : 0, tiempo: 0, vuelta: 0.6,
++    };
++    let previo: { color: Color; peso: number } | null = null;
++    let destino = a0.anillos;
++    const giros = ANILLOS.map((_, i) => i * 0.7);
++    let lado = 0;
++    let cuadro = 0;
++    let ultimo = 0;
++
++    const anillos = (c: Color) => {
++      const clave = c.join();
++      let s = sprites.get(clave);
++      if (!s) sprites.set(clave, (s = pintarAnillos(lado, c)));
++      return s;
++    };
++
++    const dibujar = () => {
++      if (lado === 0) return;
++      const u = lado / 2;
++      const claro = esClaro();
++      const oscuro = (c: Color): Color => (claro ? [c[0] * 0.35, c[1] * 0.55, c[2] * 0.62].map(Math.round) as Color : c);
++      g.setTransform(1, 0, 0, 1, 0, 0);
++      g.clearRect(0, 0, lado, lado);
++      g.translate(u, u);
++      g.globalCompositeOperation = claro ? 'source-over' : 'lighter';
++      const capas: [Color, number][] = [[oscuro(destino), 1 - (previo?.peso ?? 0)]];
++      if (previo) capas.push([oscuro(previo.color), previo.peso]);
++      ANILLOS.forEach((_, i) => {
++        // Al abrir, los anillos se montan de dentro afuera
++        const orden = ANILLOS.length - 1 - i;
++        const p = Math.min(1, Math.max(0, e.entrada * 2.2 - orden * 0.2));
++        if (p === 0) return;
++        const suave = 1 - (1 - p) ** 3;
++        const tam = lado * (0.55 + 0.45 * suave) * (1 + (i % 2 ? 1 : -1) * e.nivel * 0.012);
++        g.save();
++        g.rotate(giros[i] + (1 - suave) * (i % 2 ? 2.4 : -2.4));
++        for (const [c, peso] of capas) {
++          if (peso <= 0) continue;
++          g.globalAlpha = suave * peso;
++          g.drawImage(anillos(c)[i], -tam / 2, -tam / 2, tam, tam);
++        }
++        g.restore();
++      });
++      g.globalAlpha = Math.min(1, e.entrada * 1.6);
++      pintarEsfera(g, u, e, claro);
++      pintarNombre(g, u, e, claro);
++      g.globalAlpha = 1;
++    };
++
++    const paso = (ahora: number) => {
++      cuadro = 0;
++      if (document.hidden) return;
++      const meta = AIRES[modoRef.current];
++      const ms = document.hasFocus() ? 33 : 66;
++      if (ahora - ultimo >= ms - 4) {
++        const dt = Math.min(0.1, (ahora - ultimo) / 1000);
++        ultimo = ahora;
++        if (meta.anillos !== destino) {
++          previo = { color: destino, peso: 1 };
++          destino = meta.anillos;
++        }
++        if (previo && (previo.peso -= dt * 2.5) <= 0) previo = null;
++        e.color = destino;
++        const k = 1 - Math.exp(-dt * 3);
++        e.giro = mezcla(e.giro, meta.giro, k);
++        e.esfera = mezcla(e.esfera, meta.esfera, k);
++        e.caos = mezcla(e.caos, meta.caos, k);
++        e.nivel = mezcla(e.nivel, nivel(), 1 - Math.exp(-dt * 16));
++        e.entrada = Math.min(1, e.entrada + dt / 1.4);
++        e.tiempo += dt * Math.max(0.2, Math.min(2, e.giro));
++        e.vuelta += dt * 0.22 * e.giro;
++        giros.forEach((_, i) => { giros[i] = (giros[i] + dt * TAU * ANILLOS[i].giro * e.giro) % TAU; });
++        dibujar();
++        // En pausa no hace falta más: la gráfica es para FrankyCoach
++        if (meta.giro === 0 && e.giro < 0.02 && e.entrada === 1 && !previo) return;
++      }
++      cuadro = requestAnimationFrame(paso);
++    };
++
++    const arrancar = () => {
++      if (quieto) {
++        const m = AIRES[modoRef.current];
++        destino = m.anillos;
++        Object.assign(e, { color: m.anillos, esfera: m.esfera, caos: m.caos });
++        dibujar();
++      } else if (cuadro === 0 && !document.hidden) {
++        ultimo = performance.now();
++        cuadro = requestAnimationFrame(paso);
++      }
++    };
++    despertar.current = arrancar;
++
++    const medir = () => {
++      const nuevo = Math.round(lienzo.clientWidth * Math.min(DPR_MAX, devicePixelRatio || 1));
++      if (nuevo === lado || nuevo === 0) return;
++      lado = nuevo;
++      lienzo.width = lienzo.height = lado;
++      sprites.clear();
++      dibujar();
++      arrancar();
++    };
++    const tamaño = new ResizeObserver(medir);
++    tamaño.observe(lienzo);
++    const tema = new MutationObserver(() => dibujar());
++    tema.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
++    document.addEventListener('visibilitychange', arrancar);
++    medir();
++
++    return () => {
++      cancelAnimationFrame(cuadro);
++      tamaño.disconnect();
++      tema.disconnect();
++      document.removeEventListener('visibilitychange', arrancar);
++      despertar.current = () => undefined;
++    };
++  }, [animado]);
++
++  useEffect(() => despertar.current(), [modo]);
++
++  return <canvas ref={ref} aria-hidden="true" data-modo={modo} className="block w-full aspect-square" />;
++}
 diff --git a/frontend/src/components/Jarvis/Pagina.tsx b/frontend/src/components/Jarvis/Pagina.tsx
 new file mode 100644
 index 0000000..066667f
@@ -2165,10 +2635,29 @@ index 807e1fa..61d8362 100644
        )}
      </div>
 diff --git a/frontend/src/hooks/useSpeech.ts b/frontend/src/hooks/useSpeech.ts
-index 6e16e25..800a387 100644
+index 6e16e25..46b15cd 100644
 --- a/frontend/src/hooks/useSpeech.ts
 +++ b/frontend/src/hooks/useSpeech.ts
-@@ -22,7 +22,7 @@ export function useSpeech() {
+@@ -1,5 +1,6 @@
+ import { useState, useCallback, useRef, useEffect } from 'react';
+ import { transcribeAudio, fetchSpeechHealth } from '../lib/api';
++import { seguirMicro, useNucleo } from '../lib/nucleo';
+ 
+ export type SpeechState = 'idle' | 'recording' | 'transcribing';
+ 
+@@ -18,11 +19,19 @@ export function useSpeech() {
+       .catch(() => setAvailable(false));
+   }, []);
+ 
++  useEffect(() => {
++    useNucleo.setState({ escucha: state });
++    if (state !== 'recording') return;
++    seguirMicro(streamRef.current);
++    return () => seguirMicro(null);
++  }, [state]);
++  useEffect(() => () => useNucleo.setState({ escucha: 'idle' }), []);
++
+   const startRecording = useCallback(async (): Promise<void> => {
      setError(null);
  
      if (!navigator.mediaDevices?.getUserMedia) {
@@ -2177,7 +2666,7 @@ index 6e16e25..800a387 100644
        return;
      }
  
-@@ -41,7 +41,7 @@ export function useSpeech() {
+@@ -41,7 +50,7 @@ export function useSpeech() {
        mediaRecorderRef.current = recorder;
        setState('recording');
      } catch (err) {
@@ -2186,7 +2675,7 @@ index 6e16e25..800a387 100644
        setState('idle');
      }
    }, []);
-@@ -50,7 +50,7 @@ export function useSpeech() {
+@@ -50,7 +59,7 @@ export function useSpeech() {
      return new Promise((resolve, reject) => {
        const recorder = mediaRecorderRef.current;
        if (!recorder || recorder.state !== 'recording') {
@@ -2195,7 +2684,7 @@ index 6e16e25..800a387 100644
          return;
        }
  
-@@ -70,7 +70,7 @@ export function useSpeech() {
+@@ -70,7 +79,7 @@ export function useSpeech() {
            resolve(result.text);
          } catch (err) {
            setState('idle');
@@ -2204,6 +2693,162 @@ index 6e16e25..800a387 100644
            setError(msg);
            reject(err);
          }
+diff --git a/frontend/src/index.css b/frontend/src/index.css
+index 16c8b54..56be8f5 100644
+--- a/frontend/src/index.css
++++ b/frontend/src/index.css
+@@ -61,6 +61,7 @@
+ 
+     --sidebar-width: 260px;
+     --chat-max-width: 720px;
++    --nucleo: min(52vh, 88vw, 500px);
+ 
+     --font-display: 'Chakra Petch', 'Space Grotesk', system-ui, sans-serif;
+     --font-hud: 'IBM Plex Mono', 'SF Mono', 'JetBrains Mono', ui-monospace, monospace;
+@@ -69,18 +70,18 @@
+   }
+ 
+   .dark {
+-    --color-bg: #0a0a0b;
+-    --color-bg-secondary: #121214;
+-    --color-bg-tertiary: #18181b;
+-    --color-surface: #121214;
+-    --color-sidebar: rgba(12, 12, 14, 0.72);
+-    --color-border: rgba(255, 255, 255, 0.09);
+-    --color-border-subtle: rgba(255, 255, 255, 0.05);
+-
+-    --color-text: #ededef;
+-    --color-text-secondary: #8d8d93;
+-    --color-text-tertiary: #5c5c63;
+-    --color-text-inverse: #0a0a0b;
++    --color-bg: #040c16;
++    --color-bg-secondary: #091625;
++    --color-bg-tertiary: #0f2235;
++    --color-surface: #081422;
++    --color-sidebar: rgba(5, 15, 27, 0.78);
++    --color-border: rgba(88, 214, 240, 0.16);
++    --color-border-subtle: rgba(88, 214, 240, 0.07);
++
++    --color-text: #e3f4fb;
++    --color-text-secondary: #8fb0c0;
++    --color-text-tertiary: #6d91a3;
++    --color-text-inverse: #040c16;
+ 
+     --color-accent: #22d3ee;
+     --color-accent-hover: #67e8f9;
+@@ -117,18 +118,18 @@
+ 
+   @media (prefers-color-scheme: dark) {
+     :root:not(.light) {
+-      --color-bg: #0a0a0b;
+-      --color-bg-secondary: #121214;
+-      --color-bg-tertiary: #18181b;
+-      --color-surface: #121214;
+-      --color-sidebar: rgba(12, 12, 14, 0.72);
+-      --color-border: rgba(255, 255, 255, 0.09);
+-      --color-border-subtle: rgba(255, 255, 255, 0.05);
+-
+-      --color-text: #ededef;
+-      --color-text-secondary: #8d8d93;
+-      --color-text-tertiary: #5c5c63;
+-      --color-text-inverse: #0a0a0b;
++      --color-bg: #040c16;
++      --color-bg-secondary: #091625;
++      --color-bg-tertiary: #0f2235;
++      --color-surface: #081422;
++      --color-sidebar: rgba(5, 15, 27, 0.78);
++      --color-border: rgba(88, 214, 240, 0.16);
++      --color-border-subtle: rgba(88, 214, 240, 0.07);
++
++      --color-text: #e3f4fb;
++      --color-text-secondary: #8fb0c0;
++      --color-text-tertiary: #6d91a3;
++      --color-text-inverse: #040c16;
+ 
+       --color-accent: #22d3ee;
+       --color-accent-hover: #67e8f9;
+@@ -429,7 +430,7 @@
+       var(--color-surface)
+     );
+     border: 1px solid var(--color-border);
+-    border-radius: var(--radius-lg);
++    border-radius: var(--radius-sm);
+     overflow: hidden;
+     transition: border-color 240ms ease, box-shadow 240ms ease, transform 240ms ease;
+   }
+@@ -476,7 +477,7 @@
+     z-index: 0;
+     background-image:
+       radial-gradient(circle at 20% 0%, color-mix(in srgb, var(--color-accent) 10%, transparent), transparent 42%),
+-      radial-gradient(circle at 85% 110%, color-mix(in srgb, var(--color-accent-purple) 8%, transparent), transparent 46%),
++      radial-gradient(circle at 85% 110%, color-mix(in srgb, var(--color-accent-amber) 7%, transparent), transparent 46%),
+       linear-gradient(to bottom, transparent, transparent);
+   }
+ 
+@@ -591,6 +592,63 @@
+     opacity: 0.35;
+   }
+ 
++  /* El núcleo de JARVIS: grande con el chat vacío; detrás de la conversación, apenas se ve */
++  .nucleo {
++    position: absolute;
++    left: 50%;
++    top: 3vh;
++    width: var(--nucleo);
++    transform: translateX(-50%);
++    pointer-events: none;
++    transition: opacity 700ms ease, top 700ms ease;
++  }
++
++  .nucleo[data-fondo='true'] {
++    top: calc(50% - var(--nucleo) / 2);
++    opacity: 0.13;
++  }
++
++  .nucleo[data-fondo='true']:is([data-modo='escuchando'], [data-modo='hablando']) {
++    opacity: 0.3;
++  }
++
++  /* Aún no hay respuesta que leer */
++  .nucleo[data-fondo='true']:is([data-modo='pensando'], [data-modo='permiso']) {
++    opacity: 0.6;
++  }
++
++  .hud-estado {
++    font-size: 0.8125rem;
++    font-weight: 500;
++    color: var(--color-accent);
++  }
++
++  .hud-estado[data-modo='permiso'] { color: var(--color-warning); }
++  .hud-estado[data-modo='pausa'] { color: var(--color-text-secondary); }
++  .hud-estado[data-modo='sin-conexion'] { color: var(--color-error); }
++
++  /* Esquinas de visor en los paneles */
++  .hud-panel::before {
++    content: '';
++    position: absolute;
++    inset: 0;
++    pointer-events: none;
++    --e: color-mix(in srgb, var(--color-accent) 60%, transparent);
++    background:
++      linear-gradient(var(--e), var(--e)) 0 0 / 14px 1px,
++      linear-gradient(var(--e), var(--e)) 0 0 / 1px 14px,
++      linear-gradient(var(--e), var(--e)) 100% 100% / 14px 1px,
++      linear-gradient(var(--e), var(--e)) 100% 100% / 1px 14px;
++    background-repeat: no-repeat;
++  }
++
++  .sin-animaciones *,
++  .sin-animaciones *::before,
++  .sin-animaciones *::after {
++    animation: none !important;
++    transition: none !important;
++  }
++
+   @media (prefers-reduced-motion: reduce) {
+     .hud-shimmer,
+     .hud-reticle::before,
 diff --git a/frontend/src/lib/analytics.ts b/frontend/src/lib/analytics.ts
 index 0cbaa9c..affefac 100644
 --- a/frontend/src/lib/analytics.ts
@@ -2989,6 +3634,190 @@ index 0000000..481509e
 +  const d = Math.floor(h / 24);
 +  return d > 0 ? `${d} d ${h % 24} h` : `${h} h ${Math.floor((segundos % 3600) / 60)} min`;
 +}
+diff --git a/frontend/src/lib/nucleo.test.ts b/frontend/src/lib/nucleo.test.ts
+new file mode 100644
+index 0000000..9b7c4a9
+--- /dev/null
++++ b/frontend/src/lib/nucleo.test.ts
+@@ -0,0 +1,70 @@
++import { afterEach, describe, expect, it, vi } from 'vitest';
++import { envolvente, modoNucleo, nivel, seguirMicro, seguirVoz, type Modo } from './nucleo';
++
++const nada = {
++  fallo: false, permiso: false, escucha: 'idle' as const, hablando: false, generando: false, conTexto: false, pausa: false,
++};
++
++describe('modoNucleo', () => {
++  it.each<[Partial<Parameters<typeof modoNucleo>[0]>, Modo]>([
++    [{}, 'reposo'],
++    [{ pausa: true }, 'pausa'],
++    [{ fallo: true, pausa: true }, 'sin-conexion'],
++    [{ generando: true }, 'pensando'],
++    [{ generando: true, conTexto: true }, 'respondiendo'],
++    [{ escucha: 'transcribing' }, 'pensando'],
++    [{ hablando: true, generando: true }, 'hablando'],
++    [{ escucha: 'recording', hablando: true }, 'escuchando'],
++    [{ permiso: true, generando: true, escucha: 'recording' }, 'permiso'],
++  ])('%o → %s', (señales, modo) => {
++    expect(modoNucleo({ ...nada, ...señales })).toBe(modo);
++  });
++});
++
++describe('volumen', () => {
++  afterEach(() => {
++    vi.unstubAllGlobals();
++    void seguirVoz(null);
++    seguirMicro(null);
++  });
++
++  it('mide cada 50 ms con el máximo en 1', () => {
++    const muestras = new Float32Array(300); // 100 por tramo a 2000 Hz
++    muestras.fill(0.2, 100, 200);
++    muestras.fill(-0.4, 200, 300);
++    const e = envolvente(muestras, 2000);
++    expect(e).toHaveLength(3);
++    expect(e[0]).toBe(0);
++    expect(e[1]).toBeCloseTo(0.5);
++    expect(e[2]).toBeCloseTo(1);
++    expect(envolvente(new Float32Array(100), 2000)).toEqual([0]); // silencio: sin dividir por cero
++  });
++
++  it('sigue el momento del audio que suena, y calla al pararlo', async () => {
++    const datos = new Float32Array(2205);
++    datos.fill(0.5, 1103);
++    vi.stubGlobal('OfflineAudioContext', class {
++      decodeAudioData = async () => ({ getChannelData: () => datos, sampleRate: 22050 });
++    });
++    const audio = { paused: false, currentTime: 0.06 } as HTMLAudioElement;
++    await seguirVoz(audio, new Blob(['x']));
++    expect(nivel()).toBeCloseTo(1);
++    audio.currentTime = 99;
++    expect(nivel()).toBe(0);
++    audio.currentTime = 0.06;
++    Object.assign(audio, { paused: true });
++    expect(nivel()).toBe(0);
++    await seguirVoz(null);
++    expect(nivel()).toBe(0);
++  });
++
++  it('si no se puede analizar, no pasa nada', async () => {
++    vi.stubGlobal('OfflineAudioContext', class {
++      decodeAudioData = async () => { throw new Error('formato'); };
++    });
++    await expect(seguirVoz({ paused: false, currentTime: 0 } as HTMLAudioElement, new Blob(['x']))).resolves.toBeUndefined();
++    vi.stubGlobal('AudioContext', class { constructor() { throw new Error('sin audio'); } });
++    expect(() => seguirMicro({} as MediaStream)).not.toThrow();
++    expect(nivel()).toBe(0);
++  });
++});
+diff --git a/frontend/src/lib/nucleo.ts b/frontend/src/lib/nucleo.ts
+new file mode 100644
+index 0000000..b5ff042
+--- /dev/null
++++ b/frontend/src/lib/nucleo.ts
+@@ -0,0 +1,102 @@
++// Qué está haciendo JARVIS, para dibujarlo (components/Jarvis/Nucleo.tsx). Nada es decorado: cada modo sale de un
++// estado real, y el volumen es el de la voz que suena o el del micrófono.
++import { create } from 'zustand';
++import type { SpeechState } from '../hooks/useSpeech';
++
++export type Modo =
++  | 'reposo' | 'escuchando' | 'pensando' | 'respondiendo' | 'hablando' | 'permiso' | 'pausa' | 'sin-conexion';
++
++export const ETIQUETAS: Record<Modo, string> = {
++  reposo: 'En línea',
++  escuchando: 'Escuchando',
++  pensando: 'Pensando',
++  respondiendo: 'Respondiendo',
++  hablando: 'Hablando',
++  permiso: 'Esperando tu permiso',
++  pausa: 'En pausa',
++  'sin-conexion': 'Sin conexión',
++};
++
++interface Señales {
++  fallo: boolean;
++  permiso: boolean;
++  escucha: SpeechState;
++  hablando: boolean;
++  generando: boolean;
++  conTexto: boolean;
++  pausa: boolean;
++}
++
++/** Manda lo más urgente para quien mira: primero lo que le espera a él. */
++export function modoNucleo(s: Señales): Modo {
++  if (s.permiso) return 'permiso';
++  if (s.escucha === 'recording') return 'escuchando';
++  if (s.hablando) return 'hablando';
++  if (s.generando) return s.conTexto ? 'respondiendo' : 'pensando';
++  if (s.escucha === 'transcribing') return 'pensando';
++  if (s.fallo) return 'sin-conexion';
++  if (s.pausa) return 'pausa';
++  return 'reposo';
++}
++
++export const useNucleo = create<{ escucha: SpeechState; permiso: boolean }>(() => ({ escucha: 'idle', permiso: false }));
++
++// ── Volumen (0 a 1), fuera del store: se lee en cada fotograma ─────────
++
++const PASO_S = 0.05;
++let voz: { audio: HTMLAudioElement; envolvente: number[] } | null = null;
++let micro: { contexto: AudioContext; analizador: AnalyserNode; muestras: Uint8Array<ArrayBuffer> } | null = null;
++
++/** Volumen cada 50 ms, con el máximo en 1. */
++export function envolvente(muestras: Float32Array, frecuencia: number): number[] {
++  const paso = Math.max(1, Math.round(frecuencia * PASO_S));
++  const salida: number[] = [];
++  for (let i = 0; i < muestras.length; i += paso) {
++    const fin = Math.min(i + paso, muestras.length);
++    let suma = 0;
++    for (let j = i; j < fin; j++) suma += muestras[j] * muestras[j];
++    salida.push(Math.sqrt(suma / (fin - i)));
++  }
++  const maximo = salida.reduce((a, b) => Math.max(a, b), 0);
++  return maximo > 0 ? salida.map((v) => v / maximo) : salida;
++}
++
++/** El audio se analiza aparte, sin meterse en la reproducción: si falla, la voz suena igual. */
++export async function seguirVoz(audio: HTMLAudioElement | null, sonido?: Blob): Promise<void> {
++  voz = null;
++  if (!audio || !sonido || typeof OfflineAudioContext === 'undefined') return;
++  const mia = { audio, envolvente: [] as number[] };
++  voz = mia;
++  try {
++    const datos = await new OfflineAudioContext(1, 1, 22050).decodeAudioData(await sonido.arrayBuffer());
++    mia.envolvente = envolvente(datos.getChannelData(0), datos.sampleRate);
++  } catch {
++    // sin volumen: el núcleo se mueve igual, pero sin seguir la voz
++  }
++}
++
++export function seguirMicro(flujo: MediaStream | null): void {
++  if (micro) void micro.contexto.close().catch(() => undefined);
++  micro = null;
++  if (!flujo || typeof AudioContext === 'undefined') return;
++  try {
++    const contexto = new AudioContext();
++    const analizador = contexto.createAnalyser();
++    analizador.fftSize = 512;
++    contexto.createMediaStreamSource(flujo).connect(analizador); // no va a los altavoces
++    micro = { contexto, analizador, muestras: new Uint8Array(analizador.fftSize) };
++  } catch {
++    // igual: graba aunque no se pueda dibujar
++  }
++}
++
++export function nivel(): number {
++  if (micro) {
++    micro.analizador.getByteTimeDomainData(micro.muestras);
++    let suma = 0;
++    for (const m of micro.muestras) suma += ((m - 128) / 128) ** 2;
++    return Math.min(1, Math.sqrt(suma / micro.muestras.length) * 5);
++  }
++  if (voz && !voz.audio.paused) return voz.envolvente[Math.floor(voz.audio.currentTime / PASO_S)] ?? 0;
++  return 0;
++}
 diff --git a/frontend/src/lib/rehype-citations.ts b/frontend/src/lib/rehype-citations.ts
 index 18332d1..5d86700 100644
 --- a/frontend/src/lib/rehype-citations.ts
@@ -3089,7 +3918,7 @@ index 0000000..1edc8e4
 +  });
 +});
 diff --git a/frontend/src/lib/store.ts b/frontend/src/lib/store.ts
-index 2feb4ba..205940f 100644
+index 2feb4ba..ac9c2c7 100644
 --- a/frontend/src/lib/store.ts
 +++ b/frontend/src/lib/store.ts
 @@ -18,6 +18,8 @@ import type { ManagedAgent } from './api';
@@ -3110,16 +3939,26 @@ index 2feb4ba..205940f 100644
        return parsed;
      }
      return { version: 1, conversations: {}, activeId: null };
-@@ -114,7 +118,7 @@ interface Settings {
+@@ -95,6 +99,8 @@ export type ThemeMode = 'light' | 'dark' | 'system';
+ 
+ interface Settings {
+   theme: ThemeMode;
++  /** El núcleo y los fondos se mueven. */
++  animaciones: boolean;
+   apiUrl: string;
+   // Local server API key (OPENJARVIS_API_KEY). Sent as a Bearer token on
+   // /v1 + /api requests so a key-protected `jarvis serve` doesn't 401 the
+@@ -114,7 +120,8 @@ interface Settings {
  
  function loadSettings(): Settings {
    const defaults: Settings = {
 -    theme: 'system',
 +    theme: 'dark',
++    animaciones: true,
      apiUrl: '',
      apiKey: '',
      fontSize: 'default',
-@@ -122,8 +126,8 @@ function loadSettings(): Settings {
+@@ -122,8 +129,8 @@ function loadSettings(): Settings {
      defaultAgent: '',
      temperature: 0.7,
      maxTokens: 4096,
@@ -3130,7 +3969,7 @@ index 2feb4ba..205940f 100644
      voiceAutoplay: false,
      timeZone: '',
    };
-@@ -292,7 +296,7 @@ export const useAppStore = create<AppState>((set, get) => {
+@@ -292,7 +299,7 @@ export const useAppStore = create<AppState>((set, get) => {
      settings: loadSettings(),
  
      commandPaletteOpen: false,
@@ -3139,7 +3978,7 @@ index 2feb4ba..205940f 100644
      systemPanelOpen: true,
  
      optInEnabled: localStorage.getItem(OPTIN_KEY) === 'true',
-@@ -354,7 +358,7 @@ export const useAppStore = create<AppState>((set, get) => {
+@@ -354,7 +361,7 @@ export const useAppStore = create<AppState>((set, get) => {
        const store = loadConversations();
        const conv: Conversation = {
          id: generateId(),
@@ -3148,7 +3987,7 @@ index 2feb4ba..205940f 100644
          createdAt: Date.now(),
          updatedAt: Date.now(),
          model: model || get().selectedModel || 'default',
-@@ -375,11 +379,11 @@ export const useAppStore = create<AppState>((set, get) => {
+@@ -375,11 +382,11 @@ export const useAppStore = create<AppState>((set, get) => {
  
      selectConversation: (id: string) => {
        const store = loadConversations();
@@ -3163,7 +4002,7 @@ index 2feb4ba..205940f 100644
          messages: conv ? conv.messages : [],
        });
      },
-@@ -424,7 +428,7 @@ export const useAppStore = create<AppState>((set, get) => {
+@@ -424,7 +431,7 @@ export const useAppStore = create<AppState>((set, get) => {
        if (!conv) return;
        conv.messages.push(message);
        conv.updatedAt = Date.now();
@@ -3172,7 +4011,7 @@ index 2feb4ba..205940f 100644
          conv.title =
            message.content.slice(0, 50) +
            (message.content.length > 50 ? '...' : '');
-@@ -604,4 +608,22 @@ export const useAppStore = create<AppState>((set, get) => {
+@@ -604,4 +611,22 @@ export const useAppStore = create<AppState>((set, get) => {
    };
  });
  
@@ -3196,10 +4035,18 @@ index 2feb4ba..205940f 100644
 +
  export { generateId };
 diff --git a/frontend/src/lib/tts.ts b/frontend/src/lib/tts.ts
-index b1e9617..1707126 100644
+index b1e9617..ce0a17d 100644
 --- a/frontend/src/lib/tts.ts
 +++ b/frontend/src/lib/tts.ts
-@@ -56,7 +56,7 @@ function teardown(): void {
+@@ -1,6 +1,7 @@
+ import { create } from 'zustand';
+ import { synthesizeSpeech, fetchTtsHealth } from './api';
+ import { toSpeakableText } from './message-text';
++import { seguirVoz } from './nucleo';
+ 
+ export type TtsState = 'idle' | 'loading' | 'speaking';
+ 
+@@ -56,13 +57,14 @@ function teardown(): void {
    if (audio) {
      // Detach first: clearing src re-runs the media load algorithm, which fails
      // on an empty source and dispatches an `error` event. With the handler
@@ -3208,7 +4055,22 @@ index b1e9617..1707126 100644
      // successful utterance.
      audio.onended = null;
      audio.onerror = null;
-@@ -129,7 +129,7 @@ export const useTtsStore = create<TtsStore>((set, get) => ({
+     audio.pause();
+     audio.src = '';
+     audio = null;
++    void seguirVoz(null);
+   }
+   if (objectUrl) {
+     URL.revokeObjectURL(objectUrl);
+@@ -120,6 +122,7 @@ export const useTtsStore = create<TtsStore>((set, get) => ({
+       objectUrl = url;
+       const el = new Audio(url);
+       audio = el;
++      void seguirVoz(el, blob);
+ 
+       el.onended = () => {
+         if (mine !== token) return;
+@@ -129,7 +132,7 @@ export const useTtsStore = create<TtsStore>((set, get) => ({
        el.onerror = () => {
          if (mine !== token) return;
          teardown();
@@ -3217,7 +4079,7 @@ index b1e9617..1707126 100644
        };
  
        await el.play();
-@@ -141,7 +141,7 @@ export const useTtsStore = create<TtsStore>((set, get) => ({
+@@ -141,7 +144,7 @@ export const useTtsStore = create<TtsStore>((set, get) => ({
        set({
          state: 'idle',
          speakingId: null,
@@ -6547,7 +7409,7 @@ index 22f12ff..16eddc7 100644
    });
  });
 diff --git a/frontend/src/pages/SettingsPage.tsx b/frontend/src/pages/SettingsPage.tsx
-index 716f3c3..0fdb088 100644
+index 716f3c3..3eb60d2 100644
 --- a/frontend/src/pages/SettingsPage.tsx
 +++ b/frontend/src/pages/SettingsPage.tsx
 @@ -22,6 +22,7 @@ import { useAppStore, type ThemeMode } from '../lib/store';
@@ -6736,16 +7598,34 @@ index 716f3c3..0fdb088 100644
                <div className="flex gap-1 p-0.5 rounded-lg" style={{ background: 'var(--color-bg-secondary)' }}>
                  {themeOptions.map((opt) => {
                    const isActive = settings.theme === opt.value;
-@@ -502,7 +502,7 @@ export function SettingsPage() {
+@@ -502,7 +502,25 @@ export function SettingsPage() {
                  })}
                </div>
              </SettingRow>
 -            <SettingRow label="Font size">
++            <SettingRow label="Animaciones" description="El núcleo y los fondos. Sin ellas, la gráfica descansa">
++              <button
++                role="switch"
++                aria-checked={settings.animaciones}
++                aria-label="Animaciones"
++                onClick={() => { updateSettings({ animaciones: !settings.animaciones }); showSaved(); }}
++                className="relative w-11 h-6 rounded-full transition-colors cursor-pointer"
++                style={{ background: settings.animaciones ? 'var(--color-accent)' : 'var(--color-bg-tertiary)' }}
++              >
++                <span
++                  className="absolute top-0.5 left-0.5 w-5 h-5 rounded-full transition-transform bg-white"
++                  style={{
++                    transform: settings.animaciones ? 'translateX(20px)' : 'translateX(0)',
++                    boxShadow: '0 1px 3px rgba(0,0,0,0.2)',
++                  }}
++                />
++              </button>
++            </SettingRow>
 +            <SettingRow label="Tamaño del texto">
                <select
                  value={settings.fontSize}
                  onChange={(e) => { updateSettings({ fontSize: e.target.value as any }); showSaved(); }}
-@@ -513,17 +513,17 @@ export function SettingsPage() {
+@@ -513,17 +531,17 @@ export function SettingsPage() {
                    border: '1px solid var(--color-border)',
                  }}
                >
@@ -6769,7 +7649,7 @@ index 716f3c3..0fdb088 100644
                  value={settings.timeZone}
                  onChange={(e) => { updateSettings({ timeZone: e.target.value }); showSaved(); }}
                  className="text-sm px-3 py-1.5 rounded-lg outline-none cursor-pointer max-w-[14rem]"
-@@ -533,7 +533,7 @@ export function SettingsPage() {
+@@ -533,7 +551,7 @@ export function SettingsPage() {
                    border: '1px solid var(--color-border)',
                  }}
                >
@@ -6778,7 +7658,7 @@ index 716f3c3..0fdb088 100644
                  {timeZones.map((zone) => (
                    <option key={zone} value={zone}>{zone}</option>
                  ))}
-@@ -542,19 +542,19 @@ export function SettingsPage() {
+@@ -542,19 +560,19 @@ export function SettingsPage() {
            </Section>
  
            {/* Connection */}
@@ -6802,7 +7682,7 @@ index 716f3c3..0fdb088 100644
                <input
                  type="text"
                  value={settings.apiUrl}
-@@ -568,7 +568,7 @@ export function SettingsPage() {
+@@ -568,7 +586,7 @@ export function SettingsPage() {
                  }}
                />
              </SettingRow>
@@ -6811,7 +7691,7 @@ index 716f3c3..0fdb088 100644
                <input
                  type="password"
                  value={settings.apiKey}
-@@ -585,32 +585,36 @@ export function SettingsPage() {
+@@ -585,32 +603,36 @@ export function SettingsPage() {
              </SettingRow>
            </Section>
  
@@ -6855,7 +7735,7 @@ index 716f3c3..0fdb088 100644
                    <select value={customEngine} onChange={(e) => { setCustomEngine(e.target.value); setSrcMsg(''); }}
                      className="text-sm px-3 py-1.5 rounded-lg outline-none w-56"
                      style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }}>
-@@ -621,7 +625,7 @@ export function SettingsPage() {
+@@ -621,7 +643,7 @@ export function SettingsPage() {
                      <option value="mlx">MLX</option>
                    </select>
                  </SettingRow>
@@ -6864,7 +7744,7 @@ index 716f3c3..0fdb088 100644
                    <input type="password" value={customKey} onChange={(e) => { setCustomKey(e.target.value); setSrcMsg(''); }} placeholder="leave blank if none"
                      className="text-sm px-3 py-1.5 rounded-lg outline-none w-56"
                      style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }} />
-@@ -632,20 +636,20 @@ export function SettingsPage() {
+@@ -632,20 +654,20 @@ export function SettingsPage() {
                <button onClick={saveSource}
                  className="text-sm px-3 py-1.5 rounded-lg outline-none cursor-pointer"
                  style={{ background: 'var(--color-accent, var(--color-bg-tertiary))', color: 'var(--color-text)', border: '1px solid var(--color-border)' }}>
@@ -6890,7 +7770,7 @@ index 716f3c3..0fdb088 100644
                <div className="flex flex-wrap gap-3">
                  <CloudProviderStatus label="OpenAI" keyName="OPENAI_API_KEY" />
                  <CloudProviderStatus label="Anthropic" keyName="ANTHROPIC_API_KEY" />
-@@ -657,17 +661,17 @@ export function SettingsPage() {
+@@ -657,17 +679,17 @@ export function SettingsPage() {
            </Section>
  
            {/* API Keys */}
@@ -6912,7 +7792,7 @@ index 716f3c3..0fdb088 100644
                <ApiKeyInput keyName="OPENROUTER_API_KEY" placeholder="sk-or-..." />
              </SettingRow>
              <SettingRow label="Atlas Cloud" description="Models routed through Atlas Cloud">
-@@ -676,16 +680,16 @@ export function SettingsPage() {
+@@ -676,16 +698,16 @@ export function SettingsPage() {
            </Section>
  
            {/* Tools */}
@@ -6933,7 +7813,7 @@ index 716f3c3..0fdb088 100644
                <button
                  onClick={() => {
                    const next = !memoryEnabled;
-@@ -707,7 +711,7 @@ export function SettingsPage() {
+@@ -707,7 +729,7 @@ export function SettingsPage() {
                  />
                </button>
              </SettingRow>
@@ -6942,7 +7822,7 @@ index 716f3c3..0fdb088 100644
                <select
                  value={memoryBackend}
                  onChange={(e) => {
-@@ -729,7 +733,7 @@ export function SettingsPage() {
+@@ -729,7 +751,7 @@ export function SettingsPage() {
                  <option value="hybrid">hybrid</option>
                </select>
              </SettingRow>
@@ -6951,7 +7831,7 @@ index 716f3c3..0fdb088 100644
                <input
                  type="range"
                  min="1"
-@@ -745,7 +749,7 @@ export function SettingsPage() {
+@@ -745,7 +767,7 @@ export function SettingsPage() {
                  className="w-32 cursor-pointer accent-[var(--color-accent)]"
                />
              </SettingRow>
@@ -6960,7 +7840,7 @@ index 716f3c3..0fdb088 100644
                <input
                  type="range"
                  min="0"
-@@ -761,7 +765,7 @@ export function SettingsPage() {
+@@ -761,7 +783,7 @@ export function SettingsPage() {
                  className="w-32 cursor-pointer accent-[var(--color-accent)]"
                />
              </SettingRow>
@@ -6969,7 +7849,7 @@ index 716f3c3..0fdb088 100644
                <input
                  type="range"
                  min="256"
-@@ -780,8 +784,8 @@ export function SettingsPage() {
+@@ -780,8 +802,8 @@ export function SettingsPage() {
            </Section>
  
            {/* Model defaults */}
@@ -6980,7 +7860,7 @@ index 716f3c3..0fdb088 100644
                <input
                  type="range"
                  min="0"
-@@ -792,7 +796,7 @@ export function SettingsPage() {
+@@ -792,7 +814,7 @@ export function SettingsPage() {
                  className="w-32 cursor-pointer accent-[var(--color-accent)]"
                />
              </SettingRow>
@@ -6989,7 +7869,7 @@ index 716f3c3..0fdb088 100644
                <input
                  type="range"
                  min="256"
-@@ -806,8 +810,8 @@ export function SettingsPage() {
+@@ -806,8 +828,8 @@ export function SettingsPage() {
            </Section>
  
            {/* Speech */}
@@ -7000,7 +7880,7 @@ index 716f3c3..0fdb088 100644
                <button
                  onClick={() => { updateSettings({ speechEnabled: !settings.speechEnabled }); showSaved(); }}
                  className="relative w-11 h-6 rounded-full transition-colors cursor-pointer"
-@@ -824,7 +828,7 @@ export function SettingsPage() {
+@@ -824,7 +846,7 @@ export function SettingsPage() {
                  />
                </button>
              </SettingRow>
@@ -7009,7 +7889,7 @@ index 716f3c3..0fdb088 100644
                <button
                  onClick={() => { updateSettings({ voiceOutputEnabled: !settings.voiceOutputEnabled }); showSaved(); }}
                  className="relative w-11 h-6 rounded-full transition-colors cursor-pointer"
-@@ -841,7 +845,7 @@ export function SettingsPage() {
+@@ -841,7 +863,7 @@ export function SettingsPage() {
                  />
                </button>
              </SettingRow>
@@ -7018,7 +7898,7 @@ index 716f3c3..0fdb088 100644
                <button
                  onClick={() => { updateSettings({ voiceAutoplay: !settings.voiceAutoplay }); showSaved(); }}
                  disabled={!settings.voiceOutputEnabled}
-@@ -861,7 +865,7 @@ export function SettingsPage() {
+@@ -861,7 +883,7 @@ export function SettingsPage() {
                  />
                </button>
              </SettingRow>
@@ -7027,7 +7907,7 @@ index 716f3c3..0fdb088 100644
                <div className="flex items-center gap-2">
                  <span
                    className="w-2 h-2 rounded-full"
-@@ -870,13 +874,13 @@ export function SettingsPage() {
+@@ -870,13 +892,13 @@ export function SettingsPage() {
                    }}
                  />
                  <span className="text-xs" style={{ color: 'var(--color-text-secondary)' }}>
@@ -7044,7 +7924,7 @@ index 716f3c3..0fdb088 100644
                <div className="flex items-center gap-2">
                  <span
                    className="w-2 h-2 rounded-full"
-@@ -887,23 +891,22 @@ export function SettingsPage() {
+@@ -887,23 +909,22 @@ export function SettingsPage() {
                    }}
                  />
                  <span className="text-xs" style={{ color: 'var(--color-text-secondary)' }}>
@@ -7074,7 +7954,7 @@ index 716f3c3..0fdb088 100644
                <div className="flex gap-2">
                  <button
                    onClick={handleExport}
-@@ -912,7 +915,7 @@ export function SettingsPage() {
+@@ -912,7 +933,7 @@ export function SettingsPage() {
                    onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--color-bg-tertiary)')}
                    onMouseLeave={(e) => (e.currentTarget.style.background = 'var(--color-bg-secondary)')}
                  >
@@ -7083,7 +7963,7 @@ index 716f3c3..0fdb088 100644
                  </button>
                  <button
                    onClick={handleImport}
-@@ -921,11 +924,11 @@ export function SettingsPage() {
+@@ -921,11 +942,11 @@ export function SettingsPage() {
                    onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--color-bg-tertiary)')}
                    onMouseLeave={(e) => (e.currentTarget.style.background = 'var(--color-bg-secondary)')}
                  >
@@ -7097,7 +7977,7 @@ index 716f3c3..0fdb088 100644
                <button
                  onClick={handleClear}
                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer"
-@@ -937,13 +940,13 @@ export function SettingsPage() {
+@@ -937,13 +958,13 @@ export function SettingsPage() {
                  onMouseEnter={(e) => { if (!confirmClear) e.currentTarget.style.background = 'rgba(220,38,38,0.1)'; }}
                  onMouseLeave={(e) => { if (!confirmClear) e.currentTarget.style.background = 'transparent'; }}
                >
@@ -7113,7 +7993,7 @@ index 716f3c3..0fdb088 100644
              <SettingRow label="Auto-update" description="Check for new desktop builds automatically every 30 minutes">
                <button
                  onClick={() => handleAutoUpdateToggle(!autoUpdateEnabled)}
-@@ -967,22 +970,22 @@ export function SettingsPage() {
+@@ -967,22 +988,22 @@ export function SettingsPage() {
                  disabled={updateCheckState === 'checking'}
                >
                  <RefreshCw size={12} className={updateCheckState === 'checking' ? 'animate-spin' : ''} />
@@ -7141,7 +8021,7 @@ index 716f3c3..0fdb088 100644
                </p>
                <div className="flex gap-3 mt-3 text-xs">
                  <a
-@@ -991,7 +994,7 @@ export function SettingsPage() {
+@@ -991,7 +1012,7 @@ export function SettingsPage() {
                    rel="noopener noreferrer"
                    style={{ color: 'var(--color-accent)' }}
                  >
@@ -7150,7 +8030,7 @@ index 716f3c3..0fdb088 100644
                  </a>
                  <a
                    href="https://open-jarvis.github.io/OpenJarvis/"
-@@ -999,7 +1002,7 @@ export function SettingsPage() {
+@@ -999,7 +1020,7 @@ export function SettingsPage() {
                    rel="noopener noreferrer"
                    style={{ color: 'var(--color-accent)' }}
                  >

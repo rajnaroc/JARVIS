@@ -134,6 +134,7 @@ class Veredicto(enum.Enum):
 class Decision:
     veredicto: Veredicto
     motivo: str = ""
+    corregible: bool = False  # el modelo puede repetirla bien: no es un «no»
 
 
 # ---------------------------------------------------------------------------
@@ -144,6 +145,24 @@ class RutaNoValida(ValueError):
     """La ruta no se puede comprobar con seguridad."""
 
 
+class RutaRelativa(RutaNoValida):
+    """Falta el principio de la ruta. El mensaje lleva la buena si se sabe."""
+
+
+CARPETAS = {"documentos": "Documents", "documents": "Documents", "escritorio": "Desktop", "desktop": "Desktop",
+            "descargas": "Downloads", "downloads": "Downloads"}
+
+
+def _completar(ruta: str) -> str:
+    partes = Path(ruta).parts
+    while partes and partes[0] in (".", "~"):
+        partes = partes[1:]
+    carpeta = CARPETAS.get(partes[0].casefold()) if partes else None
+    if carpeta is None:
+        return f"usa una ruta absoluta, no «{ruta}». Los documentos del usuario están en {Path.home() / 'Documents'}"
+    return f"usa una ruta absoluta: {Path.home().joinpath(carpeta, *partes[1:])}"
+
+
 def resolver(ruta: Any) -> Path:
     """Ruta absoluta real (sin «..», enlaces ni nombres cortos). RutaNoValida si es ambigua."""
     if not isinstance(ruta, str) or not ruta.strip() or "\0" in ruta:
@@ -152,7 +171,11 @@ def resolver(ruta: Any) -> Path:
         raise RutaNoValida("las rutas de red o de dispositivo no están autorizadas")
     p = Path(ruta)
     if not p.is_absolute():
-        raise RutaNoValida(f"usa una ruta absoluta (C:\\...), no «{ruta}»")
+        raise RutaRelativa(_completar(ruta))
+    # «C:\\Users\\x\\Documentos» es como se ve en el Explorador, pero la carpeta se llama Documents.
+    if p.is_relative_to(Path.home()) and len(resto := p.relative_to(Path.home()).parts) > 0:
+        if resto[0].casefold() in CARPETAS and not (Path.home() / resto[0]).exists():
+            raise RutaRelativa(_completar(str(Path(*resto))))
     if ":" in ruta[2:]:
         raise RutaNoValida("«:» no se admite dentro de una ruta")
     try:
@@ -224,7 +247,7 @@ class Politica:
             try:
                 ruta = resolver(args.get(clave))
             except RutaNoValida as exc:
-                return Decision(Veredicto.DENEGAR, f"{clave}: {exc}")
+                return Decision(Veredicto.DENEGAR, f"{clave}: {exc}", corregible=isinstance(exc, RutaRelativa))
             if not dentro(ruta, raices):
                 return Decision(Veredicto.DENEGAR, f"{ruta} está fuera de las rutas autorizadas")
             if is_sensitive_file(str(args[clave])) or is_sensitive_file(ruta):
@@ -436,8 +459,8 @@ class Control:
     def ejecutar(self, ejecutor: Any, llamada: Any, original: Callable[[Any, Any], Any]) -> Any:
         from openjarvis.core.types import ToolResult
 
-        def no(texto: str) -> ToolResult:
-            return ToolResult(tool_name=llamada.name, content=texto, success=False)
+        def no(texto: str, motivo: str) -> ToolResult:
+            return ToolResult(tool_name=llamada.name, content=texto, success=False, metadata={"jarvis_motivo": motivo})
 
         herramienta = ejecutor._tools.get(llamada.name)  # noqa: SLF001
         if herramienta is None:
@@ -452,16 +475,18 @@ class Control:
         agente = ejecutor._agent_id  # noqa: SLF001
         testigo = ejecuciones.de_agente(agente)
         if testigo is not None and testigo.cancelada:
-            return no(f"ACCIÓN NO REALIZADA: la ejecución se ha cancelado ({testigo.motivo}).")
+            return no(f"ACCIÓN NO REALIZADA: la ejecución se ha cancelado ({testigo.motivo}).",
+                      f"la ejecución se ha cancelado ({testigo.motivo})")
         if testigo is not None and llamada.name in GESTION_TAREAS:
             self.auditoria.anotar(llamada.name, args, "denegado: una tarea no puede gestionar tareas", agente)
-            return no("ACCIÓN NO REALIZADA. Una tarea no puede crear ni borrar tareas.")
+            return no("ACCIÓN NO REALIZADA. Una tarea no puede crear ni borrar tareas.",
+                      "una tarea no puede crear ni borrar tareas")
         with ejecuciones.en_hilo(testigo):
             return self._decidir_y_ejecutar(ejecutor, llamada, original, herramienta, args, agente, no)
 
     def _decidir_y_ejecutar(
         self, ejecutor: Any, llamada: Any, original: Callable[[Any, Any], Any], herramienta: Any,
-        args: dict[str, Any], agente: str, no: Callable[[str], Any],
+        args: dict[str, Any], agente: str, no: Callable[[str, str], Any],
     ) -> Any:
         d = self.politica.decidir(
             llamada.name, args, leyo_privado=getattr(ejecutor, "_jarvis_leyo_privado", False), webs=self._webs(ejecutor))
@@ -470,8 +495,11 @@ class Control:
 
         if d.veredicto is Veredicto.DENEGAR:
             self.auditoria.anotar(llamada.name, args, f"denegado: {d.motivo}", agente)
-            return no(f"ACCIÓN NO REALIZADA. No está permitido: {d.motivo}. "
-                      "Explícaselo al usuario; no lo intentes por otra vía.")
+            if d.corregible:
+                return no(f"ACCIÓN NO REALIZADA todavía: {d.motivo}. Vuelve a llamar ahora a {llamada.name} con esa ruta.",
+                          d.motivo)
+            return no(f"ACCIÓN NO REALIZADA: no se ha hecho ningún cambio. No está permitido: {d.motivo}. "
+                      "Dile al usuario que NO se ha hecho y por qué; no lo intentes por otra vía.", d.motivo)
         if d.veredicto is Veredicto.CONFIRMAR:
             self.auditoria.anotar(llamada.name, args, f"pide confirmación: {d.motivo}", agente)
             if not self.confirmador.confirmar(llamada.name, args, d.motivo):
@@ -479,7 +507,8 @@ class Control:
                 return no(
                     "ACCIÓN NO REALIZADA: no se ha hecho ningún cambio. Ya se le ha pedido permiso al usuario y "
                     "ha dicho que no (o no ha contestado a tiempo). Dile que no se ha hecho. No digas que lo has "
-                    "hecho, no vuelvas a pedirle permiso y no lo repitas."
+                    "hecho, no vuelvas a pedirle permiso y no lo repitas.",
+                    "no has dado permiso, o no a tiempo",
                 )
         self.auditoria.anotar(llamada.name, args, f"autorizado: {d.veredicto.value}", agente)
 

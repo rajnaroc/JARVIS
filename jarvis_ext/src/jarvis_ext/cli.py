@@ -24,7 +24,7 @@ import sys
 from pathlib import Path
 
 from jarvis_ext import config as jconfig
-from jarvis_ext import blindaje, herramientas, pausa, permisos, solo_local
+from jarvis_ext import blindaje, herramientas, honestidad, pausa, permisos, solo_local
 
 PERSONA = Path(__file__).parent / "persona"
 
@@ -84,6 +84,7 @@ def preparar(cfg: jconfig.JarvisConfig | None = None, *, servidor: bool = False)
         permisos.ConfirmadorCola(cfg.permisos.espera_s) if servidor or not sys.stdin.isatty()
         else permisos.ConfirmadorConsola())
     permisos.instalar(permisos.Control(permisos.Politica(cfg), confirmador, permisos.Auditoria()))
+    honestidad.instalar()
     # Lo último: las herramientas solo se activan con los permisos ya puestos.
     activar_herramientas(cfg.permisos.herramientas)
     return guardia
