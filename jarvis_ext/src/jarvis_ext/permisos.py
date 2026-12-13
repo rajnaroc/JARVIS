@@ -29,6 +29,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Optional, Protocol
 
+from jarvis_ext import ejecuciones
 from jarvis_ext.config import JarvisConfig, raiz
 
 log = logging.getLogger("jarvis_ext.permisos")
@@ -44,7 +45,7 @@ LIBRES = frozenset({
     "calculator", "think", "retrieval", "memory_search", "memory_retrieve",
     "knowledge_search", "get_weather", "list_scheduled_tasks",
     "estado_sistema", "listar_procesos", "listar_servicios", "comprobar_conexion",
-    "listar_aplicaciones",
+    "listar_aplicaciones", "listar_tareas",
 })
 
 # Solo lectura: libres dentro de las rutas de lectura. Valor: argumentos que son rutas.
@@ -67,6 +68,9 @@ ESCRITURA: dict[str, tuple[str, ...]] = {
     "mover_archivo": ("origen", "destino"),
     "git_commit": ("repo_path",),
 }
+
+# Crear y borrar tareas: con confirmación y nunca desde otra tarea, para que no se multipliquen.
+GESTION_TAREAS = frozenset({"programar_tarea", "cancelar_tarea"})
 
 # Salen a Internet. Libres hasta que la conversación ha leído algo privado: a partir de
 # ahí piden confirmación, porque una web o un documento malicioso podría intentar que
@@ -178,6 +182,9 @@ class Politica:
             return self._rutas(args, ESCRITURA[nombre], self.escritura, Veredicto.CONFIRMAR, escribir=True)
         if nombre in RED:
             return self._red(nombre, args, leyo_privado)
+        if nombre in GESTION_TAREAS:
+            return Decision(Veredicto.CONFIRMAR, "JARVIS trabajará solo a esa hora" if nombre == "programar_tarea"
+                            else "borra una tarea")
         if nombre == "abrir_aplicacion":
             app = str(args.get("nombre") or "")
             if app.casefold() in self.apps_libres:
@@ -239,6 +246,10 @@ def describir(herramienta: str, args: dict[str, Any]) -> str:
     """Texto corto para quien aprueba: qué se va a hacer, con lo importante delante."""
     if herramienta in TERMINAL:
         return f"{herramienta}: {args.get(TERMINAL[herramienta], '')}"
+    if herramienta == "programar_tarea":
+        return f"programar «{args.get('nombre')}», {args.get('cuando')}: {args.get('que_hacer')}"
+    if herramienta == "cancelar_tarea":
+        return f"borrar la tarea «{args.get('nombre')}»"
     if herramienta == "mover_archivo":
         return f"mover {args.get('origen')} → {args.get('destino')}"
     if herramienta == "file_write":
@@ -317,7 +328,8 @@ class ConfirmadorCola:
                     return True
                 if estado != ap.STATUS_PENDING:
                     return False
-                if self._reloj() >= limite:
+                testigo = ejecuciones.actual()
+                if self._reloj() >= limite or (testigo is not None and testigo.cancelada):
                     cola.update_status(accion.id, ap.STATUS_EXPIRED)
                     return False
                 self._dormir(self._cada_s)
@@ -401,6 +413,19 @@ class Control:
             return original(ejecutor, llamada)
 
         agente = ejecutor._agent_id  # noqa: SLF001
+        testigo = ejecuciones.de_agente(agente)
+        if testigo is not None and testigo.cancelada:
+            return no(f"ACCIÓN NO REALIZADA: la ejecución se ha cancelado ({testigo.motivo}).")
+        if testigo is not None and llamada.name in GESTION_TAREAS:
+            self.auditoria.anotar(llamada.name, args, "denegado: una tarea no puede gestionar tareas", agente)
+            return no("ACCIÓN NO REALIZADA. Una tarea no puede crear ni borrar tareas.")
+        with ejecuciones.en_hilo(testigo):
+            return self._decidir_y_ejecutar(ejecutor, llamada, original, herramienta, args, agente, no)
+
+    def _decidir_y_ejecutar(
+        self, ejecutor: Any, llamada: Any, original: Callable[[Any, Any], Any], herramienta: Any,
+        args: dict[str, Any], agente: str, no: Callable[[str], Any],
+    ) -> Any:
         d = self.politica.decidir(
             llamada.name, args, leyo_privado=getattr(ejecutor, "_jarvis_leyo_privado", False))
         if d.veredicto is Veredicto.PERMITIR and herramienta.spec.requires_confirmation:

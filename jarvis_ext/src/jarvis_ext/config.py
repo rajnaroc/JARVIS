@@ -49,6 +49,29 @@ class PermisosConfig:
     apps_libres: list[str] = field(default_factory=list)
     # segundos que espera el sí en la web antes de darlo por rechazado
     espera_s: float = 180.0
+    # usar modelos de fuera de este ordenador: lo que escribas saldría de él
+    nube: bool = False
+
+
+@dataclass(slots=True)
+class AutomatizacionConfig:
+    """Límites de las tareas programadas y los agentes (ver automatizacion.py)."""
+
+    # nada se repite más a menudo que esto
+    intervalo_min_s: float = 300.0
+    # tiempo máximo de cada ejecución (un agente puede llevar el suyo en timeout_seconds)
+    max_minutos: float = 20.0
+    # intentos por ejecución, y espera antes del segundo (se dobla cada vez)
+    intentos: int = 3
+    espera_reintento_s: float = 10.0
+    # ejecuciones fallidas seguidas tras las que deja de lanzarse sola
+    max_fallos: int = 3
+    # si el PC estaba apagado a su hora, se hace al volver si no han pasado más horas que estas
+    recuperar_h: float = 12.0
+    # tareas y agentes que puede haber a la vez
+    max_tareas: int = 30
+    # aviso de Windows al acabar o fallar una tarea programada
+    avisar: bool = True
 
 
 @dataclass(slots=True)
@@ -73,6 +96,7 @@ class JarvisConfig:
     pausa: PausaConfig = field(default_factory=PausaConfig)
     permisos: PermisosConfig = field(default_factory=PermisosConfig)
     voz: VozConfig = field(default_factory=VozConfig)
+    automatizacion: AutomatizacionConfig = field(default_factory=AutomatizacionConfig)
 
     @property
     def fichero_pausa_manual(self) -> Path:
@@ -89,7 +113,7 @@ def cargar(ruta: Path | None = None) -> JarvisConfig:
     with open(ruta, "rb") as fh:
         datos = tomllib.load(fh)
     for seccion, claves in datos.items():
-        destino = getattr(cfg, seccion, None) if seccion in ("pausa", "permisos", "voz") else None
+        destino = getattr(cfg, seccion, None) if seccion in ("pausa", "permisos", "voz", "automatizacion") else None
         if destino is None or not isinstance(claves, dict):
             raise ValueError(f"{ruta}: sección desconocida: [{seccion}]")
         for clave, valor in claves.items():
@@ -100,4 +124,7 @@ def cargar(ruta: Path | None = None) -> JarvisConfig:
             ):
                 raise ValueError(f"{ruta}: [{seccion}] {clave} debe ser una lista de textos")
             setattr(destino, clave, valor)
+    a = cfg.automatizacion
+    if not (a.intervalo_min_s >= 60 and a.max_minutos > 0 and a.intentos >= 1 and a.max_fallos >= 1):
+        raise ValueError(f"{ruta}: [automatizacion] intervalo_min_s >= 60, max_minutos > 0, intentos y max_fallos >= 1")
     return cfg

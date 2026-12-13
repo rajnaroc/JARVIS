@@ -7,6 +7,8 @@
     jarvisx denegar ID    la rechaza
     jarvisx auditoria [N] últimas N decisiones sobre herramientas (20)
     jarvisx voz           hablar con JARVIS por el micrófono (con `jarvisx serve` en marcha)
+    jarvisx app           JARVIS en su propia ventana; arranca el servidor si hace falta
+                          (--acceso-directo: pone el icono en el escritorio)
     jarvisx <otra cosa>   igual que `jarvis <otra cosa>` (chat, ask, serve, doctor...),
                           con la pausa de FrankyCoach, las herramientas de JARVIS y sus permisos
 """
@@ -19,7 +21,7 @@ import sys
 from pathlib import Path
 
 from jarvis_ext import config as jconfig
-from jarvis_ext import herramientas, pausa, permisos
+from jarvis_ext import herramientas, pausa, permisos, solo_local
 
 PERSONA = Path(__file__).parent / "persona"
 
@@ -57,13 +59,20 @@ def preparar(cfg: jconfig.JarvisConfig | None = None, *, servidor: bool = False)
     pausa.instalar(guardia)
     pausa.Vigilante(guardia).start()
 
+    if cfg.permisos.nube is not True:
+        solo_local.instalar()
     herramientas.registrar()
     if servidor:
-        from jarvis_ext import piper, web  # aquí: FastAPI tarda y la consola no lo necesita
+        from openjarvis.core.paths import get_config_dir
+
+        from jarvis_ext import automatizacion, espanol, piper, web  # aquí: FastAPI tarda y la consola no lo necesita
 
         permisos.caducar_pendientes()
         web.instalar(guardia)
         piper.instalar()
+        espanol.instalar()
+        automatizacion.instalar(cfg.automatizacion, guardia,
+                                automatizacion.Registro(get_config_dir() / "automatizacion.db"))
     # En un servidor, o sin nadie delante de la consola, se pregunta por la cola de aprobaciones.
     confirmador: permisos.Confirmador = (
         permisos.ConfirmadorCola(cfg.permisos.espera_s) if servidor or not sys.stdin.isatty()
@@ -166,6 +175,12 @@ def main(argv: list[str] | None = None) -> None:
         from jarvis_ext import voz
 
         voz.main(jconfig.cargar().voz, argv[1:])
+        return
+
+    if argv[:1] == ["app"]:
+        from jarvis_ext import app
+
+        app.main(argv[1:])
         return
 
     preparar(servidor=any(a in SERVIDORES for a in argv))

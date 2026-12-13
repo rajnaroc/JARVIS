@@ -85,9 +85,4 @@ lo que se escribía en esta se perdía.
 
 ## 7. Roadmap
 
-| Fase | Estado |
-|---|---|
-| 1 Auditoría, 2 Instalación, 3 Core, 4 Herramientas, 5 Interfaz | Hechas |
-| 6 Voz | Hecha, a falta de probarla con micrófono |
-| 7 Automatización | **Siguiente**: tareas programadas, agentes persistentes, reintentos limitados y cancelación |
-| 8 Remoto, 9 Seguridad, 10 Versión definitiva | Pendientes |
+Al día en `docs/fase7-automatizacion.md`, §7.

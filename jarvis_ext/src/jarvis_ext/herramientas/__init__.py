@@ -7,10 +7,10 @@ def registrar() -> list[str]:
     """Registra las herramientas en ToolRegistry. Idempotente. Devuelve sus nombres."""
     from openjarvis.core.registry import ToolRegistry
 
-    from jarvis_ext.herramientas import aplicaciones, archivos, sistema, terminal
+    from jarvis_ext.herramientas import aplicaciones, archivos, sistema, tareas, terminal
 
     nombres = []
-    for modulo in (sistema, archivos, aplicaciones, terminal):
+    for modulo in (sistema, archivos, aplicaciones, terminal, tareas):
         for clase in modulo.HERRAMIENTAS:
             if clase.tool_id not in ToolRegistry.keys():
                 ToolRegistry.register_value(clase.tool_id, clase)

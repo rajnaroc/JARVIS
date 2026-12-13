@@ -4,6 +4,16 @@
 
 ## 1. Uso
 
+**Como aplicación de escritorio** (lo normal): doble clic en el icono «JARVIS» del escritorio. Abre una ventana
+propia, arranca el servidor si hace falta (unos 20 s) y lo para al cerrarla. Si el servidor ya estaba en marcha, lo
+deja como estaba. Si falla, el detalle queda en `~\.openjarvis\servidor.log`. Para crear el icono:
+
+```powershell
+.\OpenJarvis\.venv\Scripts\jarvisx.exe app --acceso-directo
+```
+
+**Como web**, con el servidor en una consola:
+
 ```powershell
 .\OpenJarvis\.venv\Scripts\jarvisx.exe serve
 ```
@@ -30,6 +40,13 @@ Parte de Python, en `jarvis_ext` (no toca OpenJarvis):
 
 - `web.py`: rutas `GET /v1/jarvis/estado`, `GET /v1/jarvis/recuerdos`, `DELETE /v1/jarvis/recuerdos/{id}` y
   `GET /v1/jarvis/auditoria`. Si un dato no se puede medir, devuelve vacío, nunca un valor inventado.
+- `espanol.py`: plantillas de agentes, herramientas y fuentes en español. Las plantillas mandan contestar en español.
+  Al modelo le llegan las descripciones originales de las herramientas, que son con las que se midió (fase 4).
+- `app.py`: la aplicación de escritorio. Es la misma web en una ventana de Edge con perfil propio. No se usa la
+  aplicación Tauri de OpenJarvis porque arranca `jarvis serve`, sin permisos, pausa ni herramientas de JARVIS.
+- `solo_local.py`: no deja crear ningún motor de nube. OpenJarvis añadía a la lista los modelos del catálogo público
+  de NVIDIA; al elegir uno, el mensaje se habría enviado a sus servidores. Se cambia con `nube = true` en
+  `[permisos]` de `jarvis.toml`.
 - El servidor rechaza las peticiones cuyo `Host` no sea `127.0.0.1` o `localhost` (evita que una web externa le
   hable haciéndose pasar por local). En la fase 8 hay que añadir el nombre de Tailscale a `HOSTS`.
 - `config/config.toml`: Ollama en `127.0.0.1` en vez de `localhost`. Windows probaba antes IPv6 y cada conexión
@@ -41,6 +58,7 @@ Web, en `parches/0002-web-jarvis.patch`:
 - Páginas nuevas Equipo, Memoria y Actividad; panel lateral con datos reales.
 - Quitado: sorteo «Win a Mac mini», envío de datos de ahorro a un servidor externo, invitación a la analítica y
   páginas de demostración. La analítica está desactivada en el servidor.
+- La pestaña «Mensajería» ya no crea un agente al abrirla: ahora hay un botón.
 - El micrófono solo aparece si hay reconocimiento de voz configurado (fase 6).
 
 ## 3. Compilar
@@ -68,22 +86,27 @@ Después de cambiar la web hay que rehacer el parche 0002 con `git diff` dentro 
 
 | Prueba | Resultado |
 |---|---|
-| `pytest` en `jarvis_ext` | 92 pasan |
-| `vitest` en `OpenJarvis/frontend` | 161 pasan (se cambiaron los textos de 3 ficheros de test al español) |
+| `pytest` en `jarvis_ext` | 137 pasan |
+| `vitest` en `OpenJarvis/frontend` | 165 pasan (con los textos esperados en español) |
 | Parches 0001 y 0002 sobre una copia limpia | Se aplican y el código queda idéntico |
 | Pedir `Get-Date` por el chat y aprobar | Se ejecuta y responde con la hora real |
 | Pedir `Get-Location` y denegar | No se ejecuta y lo dice |
 | Guardar un recuerdo por el chat y borrarlo con el botón | Bien |
 | Petición con otro `Host` | Rechazada (400) |
+| Icono del escritorio: abrir, usar, cerrar | Arranca en 20 s; al cerrar, el servidor se para en 5 s |
+| Modelos ofrecidos | Solo los dos locales; uno de nube pedido a mano falla sin salir del PC |
+| Barrido de todas las páginas, las 26 fuentes y las pestañas buscando inglés | Solo quedan nombres propios y órdenes |
 | Tamaño de móvil (375 × 812) | Chat, Equipo y aviso de permisos se ven bien |
 
 ## 5. Límites conocidos
 
-- **Sigue en inglés**: plantillas de agentes y descripciones de herramientas (vienen del servidor), los pasos para
-  conectar cada fuente o canal de mensajería y algún aviso de error.
+- Siguen en inglés los nombres internos de las herramientas (`file_read`…), los botones de otras webs (Slack,
+  Google…) que se citan en los pasos, y los errores que devuelven OpenJarvis o Windows tal cual.
+- Las instrucciones de conexión se han traducido, pero no se ha conectado ninguna fuente para comprobarlas.
 - Sin probar: conectar una fuente de Conexiones, crear y lanzar un agente desde la web (por la API sí, fase 4) y
   descargar o borrar modelos desde el selector.
-- Las conversaciones se guardan en el navegador, no en el servidor: desde otro navegador no se ven.
+- Las conversaciones se guardan en el navegador, no en el servidor: desde otro navegador no se ven. La
+  aplicación de escritorio tiene su propio perfil: no comparte conversaciones con la web abierta en Edge.
 - La política de seguridad del servidor bloquea una fuente y una textura incrustadas. Solo afecta al aspecto.
 - En el navegador integrado de Claude no se registra el modo sin conexión (`sw.js`); en Edge no da error.
 - Sin clave en la API, cualquier programa de este PC puede aprobar acciones. Fases 8 y 9.
@@ -110,4 +133,4 @@ Son variables del usuario de Windows y Ollama las lee al arrancar:
 
 ## 7. Roadmap
 
-Al día en `docs/fase6-voz.md`, §7.
+Al día en `docs/fase7-automatizacion.md`, §7.

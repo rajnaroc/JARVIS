@@ -14,6 +14,7 @@ Además, JARVIS/PAUSA.txt fuerza la pausa a mano.
 
 from __future__ import annotations
 
+import functools
 import json
 import logging
 import subprocess
@@ -26,6 +27,7 @@ from typing import Any, Callable, List, Optional
 import httpx
 import psutil
 
+from jarvis_ext import ejecuciones
 from jarvis_ext.config import JarvisConfig, PausaConfig
 
 log = logging.getLogger("jarvis_ext.pausa")
@@ -238,11 +240,28 @@ def crear_motor_con_guardia(base: type, guardia: Guardia) -> type:
     class OllamaConGuardia(base):  # type: ignore[misc, valid-type]
         _guardia_jarvis = guardia
 
+        # Una ejecución de agente usa su propio cliente HTTP, para poder cortarla sin cortar el chat.
+        @property
+        def _client(self) -> Any:
+            return ejecuciones.cliente_del_hilo() or self.__dict__["_cliente_comun"]
+
+        @_client.setter
+        def _client(self, cliente: Any) -> None:
+            self.__dict__["_cliente_comun"] = cliente
+
+        def _generar(self, args: Any, kwargs: Any) -> Any:
+            testigo = ejecuciones.actual()
+            generar = functools.partial(super().generate, *args, **kwargs)
+            if testigo is None:
+                return generar()
+            comun = self._client
+            return testigo.llamar(generar, lambda: httpx.Client(base_url=comun.base_url, timeout=comun.timeout))
+
         def generate(self, *args: Any, **kwargs: Any) -> Any:
             for intento in range(1, INTENTOS + 1):
                 self._guardia_jarvis.comprobar()
                 try:
-                    return super().generate(*args, **_con_precision(args, kwargs, intento))
+                    return self._generar(args, _con_precision(args, kwargs, intento))
                 except RuntimeError as exc:
                     if intento == INTENTOS or not llamada_mal_escrita(exc):
                         raise

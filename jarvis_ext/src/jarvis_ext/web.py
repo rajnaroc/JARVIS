@@ -4,6 +4,8 @@
     GET    /v1/jarvis/recuerdos       lo que JARVIS recuerda del usuario
     DELETE /v1/jarvis/recuerdos/{id}  olvida uno
     GET    /v1/jarvis/auditoria       últimas decisiones sobre herramientas
+    GET    /v1/jarvis/tareas          próximas ejecuciones e historial
+    POST   /v1/jarvis/tareas/{agente}/cancelar   para la ejecución en marcha
 """
 
 from __future__ import annotations
@@ -132,6 +134,20 @@ def crear_router(guardia: Guardia) -> Any:
             return leer_auditoria(registro, cuantas)
         finally:
             registro._conn.close()  # noqa: SLF001
+
+    @router.get("/tareas")
+    def tareas() -> dict[str, Any]:
+        from jarvis_ext import automatizacion
+
+        return automatizacion.resumen(automatizacion.Planificador.registro)
+
+    @router.post("/tareas/{agente}/cancelar")
+    def cancelar(agente: str) -> dict[str, Any]:
+        from jarvis_ext import ejecuciones
+
+        if not ejecuciones.cancelar(agente):
+            raise HTTPException(409, "No está en marcha")
+        return {"cancelada": agente}
 
     return router
 
