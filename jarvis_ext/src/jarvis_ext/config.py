@@ -15,7 +15,7 @@ from pathlib import Path
 RAIZ_POR_DEFECTO = Path(__file__).resolve().parents[3]
 
 
-SECCIONES = ("pausa", "permisos", "voz", "automatizacion", "copias", "nube")
+SECCIONES = ("pausa", "permisos", "voz", "automatizacion", "copias", "nube", "freellmapi")
 
 
 def raiz() -> Path:
@@ -116,6 +116,16 @@ class NubeConfig:
 
 
 @dataclass(slots=True)
+class FreeLLMAPIConfig:
+    """Modelos gratis de varias empresas para el chat (ver freellmapi.py). Solo si lo eliges y has guardado su clave."""
+
+    activa: bool = False
+    # las únicas empresas que pueden recibir tus mensajes, con el nombre corto que usa FreeLLMAPI
+    proveedores: list[str] = field(default_factory=lambda: ["google", "groq", "mistral"])
+    max_dia: int = 200
+
+
+@dataclass(slots=True)
 class JarvisConfig:
     pausa: PausaConfig = field(default_factory=PausaConfig)
     permisos: PermisosConfig = field(default_factory=PermisosConfig)
@@ -123,6 +133,7 @@ class JarvisConfig:
     automatizacion: AutomatizacionConfig = field(default_factory=AutomatizacionConfig)
     copias: CopiasConfig = field(default_factory=CopiasConfig)
     nube: NubeConfig = field(default_factory=NubeConfig)
+    freellmapi: FreeLLMAPIConfig = field(default_factory=FreeLLMAPIConfig)
 
     @property
     def fichero_pausa_manual(self) -> Path:

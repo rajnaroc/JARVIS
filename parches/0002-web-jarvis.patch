@@ -596,10 +596,10 @@ index ed886b0..c5197a3 100644
          ) : (
            <div className="max-w-[var(--chat-max-width)] mx-auto px-4 py-6">
 diff --git a/frontend/src/components/Chat/InputArea.tsx b/frontend/src/components/Chat/InputArea.tsx
-index 97a78df..601e4b4 100644
+index 97a78df..6cfff7e 100644
 --- a/frontend/src/components/Chat/InputArea.tsx
 +++ b/frontend/src/components/Chat/InputArea.tsx
-@@ -1,8 +1,10 @@
+@@ -1,8 +1,11 @@
  import { useState, useRef, useCallback, useEffect } from 'react';
 -import { Send, Square, Paperclip, Search } from 'lucide-react';
 +import { Send, Square, Paperclip, Search, Cloud, AudioLines } from 'lucide-react';
@@ -607,26 +607,31 @@ index 97a78df..601e4b4 100644
  import { useAppStore, generateId } from '../../lib/store';
  import { streamChat, streamResearch } from '../../lib/sse';
 +import { apagar, callarse, encender, INSTRUCCION_VOZ, TEXTO_FASE, useConversacion, type Locutor } from '../../lib/conversacion';
-+import { esNube, nombreModelo, turnosParaNube } from '../../lib/nube';
++import { leerLibre } from '../../lib/jarvis';
++import { empresas, esNube, FREELLMAPI, nombreModelo, turnosParaNube } from '../../lib/nube';
  import { fetchSavings } from '../../lib/api';
  import { listConnectors, getSyncStatus } from '../../lib/connectors-api';
  import { serializeToolCallArguments } from '../../lib/tool-call';
-@@ -99,9 +101,13 @@ export function InputArea() {
+@@ -99,9 +102,17 @@ export function InputArea() {
    const setStreamState = useAppStore((s) => s.setStreamState);
    const resetStream = useAppStore((s) => s.resetStream);
    const modelLoading = useAppStore((s) => s.modelLoading);
 -  const deepResearch = useAppStore((s) => s.deepResearch);
 +  const nube = esNube(selectedModel);
-+  // Investiga en tus documentos: con Gemini no, porque los mandaría fuera.
++  // Investiga en tus documentos: en la nube no, porque los mandaría fuera.
 +  const deepResearch = useAppStore((s) => s.deepResearch) && !nube;
    const setDeepResearch = useAppStore((s) => s.setDeepResearch);
    const corpusSync = useResearchCorpusSync(deepResearch);
++  const [permitidas, setPermitidas] = useState(['otras empresas']);
++  useEffect(() => {
++    if (selectedModel === FREELLMAPI) leerLibre().then((l) => setPermitidas(l.proveedores)).catch(() => {});
++  }, [selectedModel]);
 +  const fase = useConversacion((s) => s.fase);
 +  const enCurso = useRef<Promise<void>>(Promise.resolve());
    const isCurrentChatStreaming = streamState.isStreaming && streamState.conversationId === activeId;
  
    const {
-@@ -128,7 +134,7 @@ export function InputArea() {
+@@ -128,7 +139,7 @@ export function InputArea() {
      prevModelRef.current = selectedModel;
    }, [selectedModel, streamState.isStreaming, resetStream]);
  
@@ -635,7 +640,7 @@ index 97a78df..601e4b4 100644
    const micReason: 'not-enabled' | 'no-backend' | 'streaming' | undefined =
      !speechEnabled ? 'not-enabled'
      : !speechAvailable ? 'no-backend'
-@@ -172,17 +178,22 @@ export function InputArea() {
+@@ -172,17 +183,22 @@ export function InputArea() {
      resetStream();
    }, [resetStream]);
  
@@ -655,16 +660,16 @@ index 97a78df..601e4b4 100644
  
 -    setInput('');
 +    if (dicho === undefined) setInput('');
- 
--    let convId = activeId;
++
 +    let acabar = () => {};
 +    enCurso.current = new Promise((r) => { acabar = r; });
-+
+ 
+-    let convId = activeId;
 +    let convId = useAppStore.getState().activeId;
      if (!convId) {
        convId = createConversation(selectedModel);
      }
-@@ -197,10 +208,12 @@ export function InputArea() {
+@@ -197,10 +213,12 @@ export function InputArea() {
  
      // Build API messages before adding assistant placeholder
      const currentMessages = useAppStore.getState().messages;
@@ -673,7 +678,7 @@ index 97a78df..601e4b4 100644
 -      content: m.content,
 -    }));
 +    const apiMessages = esNube(selectedModel)
-+      ? turnosParaNube(currentMessages)
++      ? turnosParaNube(currentMessages, selectedModel)
 +      : currentMessages.map((m) => ({
 +          role: m.role,
 +          content: m.content,
@@ -681,16 +686,16 @@ index 97a78df..601e4b4 100644
  
      const assistantMsg: ChatMessage = {
        id: generateId(),
-@@ -225,7 +238,7 @@ export function InputArea() {
+@@ -225,7 +243,7 @@ export function InputArea() {
      let usage: TokenUsage | undefined;
      let complexity: { score: number; tier: string; suggested_max_tokens: number } | undefined;
      let audioMeta: { url: string } | undefined;
 -    let routedEngine: string | undefined;
-+    let routedEngine: string | undefined = nube ? 'gemini' : undefined;
++    let routedEngine: string | undefined = nube ? (selectedModel === FREELLMAPI ? 'FreeLLMAPI' : 'gemini') : undefined;
      const toolCalls: ToolCallInfo[] = [];
      const researchTraces: ResearchSearchTrace[] = [];
      const researchSourcesByRef = new Map<number, ResearchSource>();
-@@ -237,7 +250,7 @@ export function InputArea() {
+@@ -237,7 +255,7 @@ export function InputArea() {
      setStreamState({
        conversationId: convId,
        isStreaming: true,
@@ -699,7 +704,7 @@ index 97a78df..601e4b4 100644
        elapsedMs: 0,
        activeToolCalls: [],
        content: '',
-@@ -267,7 +280,7 @@ export function InputArea() {
+@@ -267,7 +285,7 @@ export function InputArea() {
                status: 'pending',
              };
              researchTraces.push(trace);
@@ -708,7 +713,7 @@ index 97a78df..601e4b4 100644
              updateLastAssistant(
                convId,
                accumulatedContent,
-@@ -339,16 +352,16 @@ export function InputArea() {
+@@ -339,16 +357,16 @@ export function InputArea() {
              // missing, KnowledgeStore locked, etc.). Without surfacing the
              // message, the user sees only the generic "No response was
              // generated" fallback and has no way to self-diagnose.
@@ -728,14 +733,14 @@ index 97a78df..601e4b4 100644
              });
              toast.error(msg, { duration: 8000 });
            } else if (ev.type === 'done') {
-@@ -378,18 +391,26 @@ export function InputArea() {
+@@ -378,18 +396,26 @@ export function InputArea() {
          }
        } else {
        for await (const sseEvent of streamChat(
 -        { model: selectedModel, messages: apiMessages, stream: true, temperature, max_tokens: maxTokens },
 +        {
 +          model: selectedModel,
-+          // Gemini no admite mensajes de sistema desde la web: la instrucción la pone el servidor.
++          // En la nube no se admiten mensajes de sistema desde la web: la instrucción la pone el servidor.
 +          messages: locutor && !nube ? [{ role: 'system', content: INSTRUCCION_VOZ }, ...apiMessages] : apiMessages,
 +          stream: true,
 +          temperature,
@@ -759,7 +764,7 @@ index 97a78df..601e4b4 100644
            });
          } else if (eventName === 'tool_call_start') {
            try {
-@@ -402,7 +423,7 @@ export function InputArea() {
+@@ -402,7 +428,7 @@ export function InputArea() {
              };
              toolCalls.push(tc);
              setStreamState({
@@ -768,7 +773,7 @@ index 97a78df..601e4b4 100644
                activeToolCalls: [...toolCalls],
              });
              updateLastAssistant(convId, accumulatedContent, [...toolCalls]);
-@@ -423,7 +444,7 @@ export function InputArea() {
+@@ -423,7 +449,7 @@ export function InputArea() {
                tc.result = data.result;
              }
              setStreamState({
@@ -777,7 +782,7 @@ index 97a78df..601e4b4 100644
                activeToolCalls: [...toolCalls],
              });
              updateLastAssistant(convId, accumulatedContent, [...toolCalls]);
-@@ -439,6 +460,7 @@ export function InputArea() {
+@@ -439,6 +465,7 @@ export function InputArea() {
              if (delta?.content) {
                if (!ttftMs) ttftMs = Date.now() - startTime;
                accumulatedContent += delta.content;
@@ -785,7 +790,7 @@ index 97a78df..601e4b4 100644
                setStreamState({ content: accumulatedContent, phase: '' });
  
                const now = Date.now();
-@@ -459,14 +481,14 @@ export function InputArea() {
+@@ -459,14 +486,14 @@ export function InputArea() {
      } catch (err: any) {
        if (err.name === 'AbortError') {
          // User cancelled or model switch — keep whatever was accumulated
@@ -802,7 +807,7 @@ index 97a78df..601e4b4 100644
          });
        }
        // If we tore out mid-research, make sure the live System panel
-@@ -474,8 +496,9 @@ export function InputArea() {
+@@ -474,8 +501,9 @@ export function InputArea() {
        useAppStore.getState().setLiveEnergy(null);
      } finally {
        if (!accumulatedContent) {
@@ -813,7 +818,7 @@ index 97a78df..601e4b4 100644
        const totalMs = Date.now() - startTime;
        const appState = useAppStore.getState();
        const selectedOwner = appState.models.find((m) => m.id === selectedModel)?.owned_by;
-@@ -530,33 +553,80 @@ export function InputArea() {
+@@ -530,33 +558,81 @@ export function InputArea() {
            .then((data) => useAppStore.getState().setSavings(data))
            .catch(() => {});
        }
@@ -890,15 +895,16 @@ index 97a78df..601e4b4 100644
 +            <div className="flex items-center gap-1.5 px-1 text-xs" style={{ color: 'var(--color-warning)' }}>
 +              <Cloud size={12} className="shrink-0" />
 +              <span>
-+                {nombreModelo(selectedModel)}: lo que escribas aquí se envía a Google. No ve tus archivos, tu memoria ni lo
-+                hablado con el modelo local.
++                {nombreModelo(selectedModel)}: lo que escribas aquí se envía a{' '}
++                {selectedModel === FREELLMAPI ? empresas(permitidas) : 'Google'}. No ve tus archivos, tu memoria ni lo
++                hablado con {selectedModel === FREELLMAPI ? 'otros modelos' : 'el modelo local'}.
 +              </span>
 +            </div>
 +          ) : (
            <button
              type="button"
              onClick={() => setDeepResearch(!deepResearch)}
-@@ -568,18 +638,19 @@ export function InputArea() {
+@@ -568,18 +644,19 @@ export function InputArea() {
                border: `1px solid ${deepResearch ? 'var(--color-accent)' : 'var(--color-border)'}`,
                color: deepResearch ? 'var(--color-accent)' : 'var(--color-text-tertiary)',
              }}
@@ -921,7 +927,7 @@ index 97a78df..601e4b4 100644
              <span key={corpusSync.itemsSynced} className="sync-bump" style={{ color: 'var(--color-text-secondary)' }}>
                {corpusSync.itemsSynced.toLocaleString()}
              </span>{' '}
-@@ -600,7 +671,7 @@ export function InputArea() {
+@@ -600,7 +677,7 @@ export function InputArea() {
            value={input}
            onChange={(e) => setInput(e.target.value)}
            onKeyDown={handleKeyDown}
@@ -930,7 +936,7 @@ index 97a78df..601e4b4 100644
            rows={1}
            className="flex-1 bg-transparent outline-none resize-none text-sm leading-relaxed"
            style={{ color: 'var(--color-text)', maxHeight: '200px' }}
-@@ -608,25 +679,30 @@ export function InputArea() {
+@@ -608,25 +685,30 @@ export function InputArea() {
          />
          {isCurrentChatStreaming ? (
            <button
@@ -971,7 +977,7 @@ index 97a78df..601e4b4 100644
                className="p-2 rounded-xl transition-colors shrink-0 cursor-pointer disabled:opacity-30 disabled:cursor-default"
                style={{
                  background: input.trim() ? 'var(--color-accent)' : 'var(--color-bg-tertiary)',
-@@ -640,8 +716,8 @@ export function InputArea() {
+@@ -640,8 +722,8 @@ export function InputArea() {
        </div>
        <div className="flex items-center justify-center mt-2 text-[11px]" style={{ color: 'var(--color-text-tertiary)' }}>
          <span>
@@ -1547,7 +1553,7 @@ index 08fb346..cee9da4 100644
  
    return (
 diff --git a/frontend/src/components/CommandPalette.tsx b/frontend/src/components/CommandPalette.tsx
-index 1b06804..a950ae2 100644
+index 1b06804..001bcdf 100644
 --- a/frontend/src/components/CommandPalette.tsx
 +++ b/frontend/src/components/CommandPalette.tsx
 @@ -1,15 +1,14 @@
@@ -1565,12 +1571,12 @@ index 1b06804..a950ae2 100644
 -  getCloudKeyStatus,
 -  saveCloudKey,
  } from '../lib/api';
-+import { leerNube } from '../lib/jarvis';
-+import { nombreModelo, type Nube } from '../lib/nube';
++import { leerLibre, leerNube } from '../lib/jarvis';
++import { empresas, nombreModelo, type Libre, type Nube } from '../lib/nube';
  
  /** Popular models that users can download from the catalogue. */
  const CATALOGUE_MODELS = [
-@@ -27,61 +26,6 @@ const CATALOGUE_MODELS = [
+@@ -27,63 +26,64 @@ const CATALOGUE_MODELS = [
    { id: 'phi4:latest', size: '~9.1 GB', desc: 'Phi-4 14B' },
  ];
  
@@ -1631,8 +1637,66 @@ index 1b06804..a950ae2 100644
 -
  type Tab = 'installed' | 'catalogue' | 'cloud';
  
++/** Un servicio de fuera: a quién va lo que escribes, qué le falta y sus modelos. */
++function Servicio({ nombre, destino, seccion, estado, falta, aviso, actual, elegir }: {
++  nombre: string;
++  destino: string;
++  /** Apartado de jarvis.toml y orden de jarvisx. */
++  seccion: string;
++  estado: Nube | null;
++  falta: string;
++  aviso?: string | null;
++  actual: string;
++  elegir: (id: string) => void;
++}) {
++  return (
++    <section className="mb-4">
++      <h3 className="text-sm font-medium" style={{ color: 'var(--color-text)' }}>{nombre}</h3>
++      <p className="mb-1 leading-relaxed">{destino}</p>
++      {!estado ? (
++        <p>No se ha podido consultar.</p>
++      ) : !estado.activa ? (
++        <p>Está desactivado en {'config\\jarvis.toml'}, apartado [{seccion}].</p>
++      ) : !estado.lista ? (
++        <p>
++          {falta} En una terminal, en la carpeta de JARVIS:{' '}
++          <code className="font-mono">{`OpenJarvis\\.venv\\Scripts\\jarvisx ${seccion} clave`}</code>
++        </p>
++      ) : aviso ? (
++        <p role="alert" style={{ color: 'var(--color-warning)' }}>{aviso}</p>
++      ) : (
++        <>
++          {estado.modelos.map((id) => {
++            const activo = id === actual;
++            return (
++              <button
++                key={id}
++                onClick={() => elegir(id)}
++                className="flex items-center gap-3 w-full px-2 py-2.5 rounded-lg text-left text-sm cursor-pointer"
++                style={{
++                  background: activo ? 'var(--color-accent-subtle)' : 'transparent',
++                  color: activo ? 'var(--color-accent)' : 'var(--color-text)',
++                }}
++              >
++                <Cloud size={16} />
++                <span className="flex-1">{nombreModelo(id)}</span>
++                {activo && <span className="text-[10px]">En uso</span>}
++              </button>
++            );
++          })}
++          <p className="mt-1" style={{ color: 'var(--color-text-tertiary)' }}>
++            Hoy: {estado.hoy} de {estado.max_dia} peticiones. El cupo gratis puede ser menor.
++          </p>
++        </>
++      )}
++    </section>
++  );
++}
++
  export function CommandPalette() {
-@@ -93,11 +37,7 @@ export function CommandPalette() {
+   const [query, setQuery] = useState('');
+   const [selectedIdx, setSelectedIdx] = useState(0);
+@@ -93,11 +93,8 @@ export function CommandPalette() {
    const [pullSuccess, setPullSuccess] = useState<string | null>(null);
    const [deleting, setDeleting] = useState<string | null>(null);
    const [customModel, setCustomModel] = useState('');
@@ -1642,10 +1706,11 @@ index 1b06804..a950ae2 100644
 -  const [cloudKeyError, setCloudKeyError] = useState<string | null>(null);
 -  const [savingKey, setSavingKey] = useState<string | null>(null);
 +  const [nube, setNube] = useState<Nube | null>(null);
++  const [libre, setLibre] = useState<Libre | null>(null);
    const inputRef = useRef<HTMLInputElement>(null);
  
    const models = useAppStore((s) => s.models);
-@@ -107,21 +47,6 @@ export function CommandPalette() {
+@@ -107,21 +104,6 @@ export function CommandPalette() {
    const setCommandPaletteOpen = useAppStore((s) => s.setCommandPaletteOpen);
  
    const installedIds = new Set(models.map((m) => m.id));
@@ -1667,18 +1732,19 @@ index 1b06804..a950ae2 100644
    const filtered = tab === 'installed'
      ? (query
          ? models.filter((m) => m.id.toLowerCase().includes(query.toLowerCase()))
-@@ -138,8 +63,8 @@ export function CommandPalette() {
+@@ -138,8 +120,9 @@ export function CommandPalette() {
    }, []);
  
    useEffect(() => {
 -    void refreshCloudKeyStatus();
 -  }, [refreshCloudKeyStatus]);
 +    leerNube().then(setNube).catch(() => setNube(null));
++    leerLibre().then(setLibre).catch(() => setLibre(null));
 +  }, []);
  
    useEffect(() => {
      setSelectedIdx(0);
-@@ -160,12 +85,12 @@ export function CommandPalette() {
+@@ -160,12 +143,12 @@ export function CommandPalette() {
      if (modelId !== previousModel) {
        const { setModelLoading, addLogEntry } = useAppStore.getState();
        setModelLoading(true);
@@ -1693,7 +1759,7 @@ index 1b06804..a950ae2 100644
        } finally {
          setModelLoading(false);
        }
-@@ -187,15 +112,15 @@ export function CommandPalette() {
+@@ -187,15 +170,15 @@ export function CommandPalette() {
        setPullSuccess(modelId);
        useAppStore.getState().addLogEntry({
          timestamp: Date.now(), level: 'info', category: 'model',
@@ -1712,7 +1778,7 @@ index 1b06804..a950ae2 100644
        });
      } finally {
        setPulling(null);
-@@ -208,7 +133,7 @@ export function CommandPalette() {
+@@ -208,7 +191,7 @@ export function CommandPalette() {
        await deleteModel(modelId);
        useAppStore.getState().addLogEntry({
          timestamp: Date.now(), level: 'info', category: 'model',
@@ -1721,7 +1787,7 @@ index 1b06804..a950ae2 100644
        });
        await refreshModels();
        if (selectedModel === modelId) {
-@@ -227,32 +152,6 @@ export function CommandPalette() {
+@@ -227,32 +210,6 @@ export function CommandPalette() {
      setCustomModel('');
    };
  
@@ -1754,7 +1820,7 @@ index 1b06804..a950ae2 100644
    const handleKeyDown = (e: React.KeyboardEvent) => {
      if (e.key === 'Escape') {
        setCommandPaletteOpen(false);
-@@ -270,9 +169,9 @@ export function CommandPalette() {
+@@ -270,9 +227,9 @@ export function CommandPalette() {
    };
  
    const TAB_LABELS: Record<Tab, string> = {
@@ -1767,7 +1833,7 @@ index 1b06804..a950ae2 100644
    };
  
    return (
-@@ -322,7 +221,7 @@ export function CommandPalette() {
+@@ -322,7 +279,7 @@ export function CommandPalette() {
                value={query}
                onChange={(e) => setQuery(e.target.value)}
                onKeyDown={handleKeyDown}
@@ -1776,19 +1842,19 @@ index 1b06804..a950ae2 100644
                className="flex-1 bg-transparent outline-none text-sm"
                style={{ color: 'var(--color-text)' }}
              />
-@@ -344,23 +243,17 @@ export function CommandPalette() {
+@@ -344,23 +301,17 @@ export function CommandPalette() {
          )}
          {pullSuccess && (
            <div className="px-4 py-2 text-xs flex items-center gap-1.5" style={{ color: 'var(--color-success)', background: 'color-mix(in srgb, var(--color-success) 5%, transparent)' }}>
 -            <Check size={12} /> Downloaded {pullSuccess} successfully
-+            <Check size={12} /> Descargados {pullSuccess} successfully
-           </div>
-         )}
+-          </div>
+-        )}
 -        {tab === 'cloud' && cloudKeyError && (
 -          <div className="px-4 py-2 text-xs" style={{ color: 'var(--color-error)', background: 'rgba(220,38,38,0.05)' }}>
 -            {cloudKeyError}
--          </div>
--        )}
++            <Check size={12} /> Descargados {pullSuccess} successfully
+           </div>
+         )}
 -
          {/* Results */}
          <div className="max-h-[400px] overflow-y-auto py-2">
@@ -1803,7 +1869,7 @@ index 1b06804..a950ae2 100644
                </div>
              ) : (
                (filtered as typeof models).map((model, idx) => {
-@@ -391,7 +284,7 @@ export function CommandPalette() {
+@@ -391,7 +342,7 @@ export function CommandPalette() {
                        </div>
                        {isActive && (
                          <span className="text-[10px] px-2 py-0.5 rounded-full" style={{ background: 'var(--color-accent-subtle)', color: 'var(--color-accent)' }}>
@@ -1812,7 +1878,7 @@ index 1b06804..a950ae2 100644
                          </span>
                        )}
                      </button>
-@@ -401,7 +294,7 @@ export function CommandPalette() {
+@@ -401,7 +352,7 @@ export function CommandPalette() {
                          disabled={isDeleting}
                          className="p-1 rounded transition-colors cursor-pointer"
                          style={{ color: 'var(--color-text-tertiary)', opacity: 0 }}
@@ -1821,7 +1887,7 @@ index 1b06804..a950ae2 100644
                          onMouseEnter={(e) => { e.currentTarget.style.opacity = '1'; e.currentTarget.style.color = 'var(--color-error)'; }}
                          onMouseLeave={(e) => { e.currentTarget.style.opacity = '0'; e.currentTarget.style.color = 'var(--color-text-tertiary)'; }}
                        >
-@@ -434,15 +327,15 @@ export function CommandPalette() {
+@@ -434,15 +385,15 @@ export function CommandPalette() {
                          opacity: (isPulling || (pulling && !isPulling)) ? 0.5 : 1,
                        }}
                      >
@@ -1841,7 +1907,7 @@ index 1b06804..a950ae2 100644
                  <div className="flex gap-2">
                    <input
                      type="text" value={customModel}
-@@ -457,108 +350,51 @@ export function CommandPalette() {
+@@ -457,108 +408,36 @@ export function CommandPalette() {
                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer"
                      style={{ background: 'var(--color-accent)', color: 'var(--color-on-accent)', opacity: (!customModel.trim() || pulling) ? 0.5 : 1 }}
                    >
@@ -1950,47 +2016,32 @@ index 1b06804..a950ae2 100644
 -              })}
 +            <div className="px-4 py-2 text-xs" style={{ color: 'var(--color-text-secondary)' }}>
 +              <p className="mb-3 leading-relaxed">
-+                Lo que escribas a Gemini se envía a Google, así que no pongas contraseñas ni datos privados. No ve tus
-+                archivos ni tu memoria, y no puede hacer nada en el ordenador.
++                Lo que escribas aquí sale de este ordenador, así que no pongas contraseñas ni datos privados. Estos modelos no
++                ven tus archivos ni tu memoria, y no pueden hacer nada en el ordenador.
 +              </p>
-+              {!nube ? (
-+                <p>No se ha podido consultar.</p>
-+              ) : !nube.activa ? (
-+                <p>Está desactivado en {'config\\jarvis.toml'}, apartado [nube].</p>
-+              ) : !nube.lista ? (
-+                <p>
-+                  Falta tu clave de Google AI Studio. En una terminal, en la carpeta de JARVIS:{' '}
-+                  <code className="font-mono">{'OpenJarvis\\.venv\\Scripts\\jarvisx nube clave'}</code>
-+                </p>
-+              ) : (
-+                <>
-+                  {nube.modelos.map((id) => {
-+                    const activo = id === selectedModel;
-+                    return (
-+                      <button
-+                        key={id}
-+                        onClick={() => handleSelect(id, 'litellm')}
-+                        className="flex items-center gap-3 w-full px-2 py-2.5 rounded-lg text-left text-sm cursor-pointer"
-+                        style={{
-+                          background: activo ? 'var(--color-accent-subtle)' : 'transparent',
-+                          color: activo ? 'var(--color-accent)' : 'var(--color-text)',
-+                        }}
-+                      >
-+                        <Cloud size={16} />
-+                        <span className="flex-1">{nombreModelo(id)}</span>
-+                        {activo && <span className="text-[10px]">En uso</span>}
-+                      </button>
-+                    );
-+                  })}
-+                  <p className="mt-2" style={{ color: 'var(--color-text-tertiary)' }}>
-+                    Hoy: {nube.hoy} de {nube.max_dia} peticiones. El cupo gratis de Google puede ser menor.
-+                  </p>
-+                </>
-+              )}
++              <Servicio
++                nombre="Gemini"
++                destino="Se envía a Google."
++                seccion="nube"
++                estado={nube}
++                falta="Falta tu clave de Google AI Studio."
++                actual={selectedModel}
++                elegir={(id) => handleSelect(id, 'litellm')}
++              />
++              <Servicio
++                nombre="FreeLLMAPI"
++                destino={`Modelos gratis. Cada mensaje se envía a ${libre ? empresas(libre.proveedores) : 'varias empresas'}, que pueden usarlo para entrenar.`}
++                seccion="freellmapi"
++                estado={libre}
++                falta="Necesita el programa FreeLLMAPI y su clave."
++                aviso={libre?.bloqueo}
++                actual={selectedModel}
++                elegir={(id) => handleSelect(id, 'litellm')}
++              />
              </div>
            )}
          </div>
-@@ -570,14 +406,14 @@ export function CommandPalette() {
+@@ -570,14 +449,14 @@ export function CommandPalette() {
          >
            {tab === 'installed' ? (
              <>
@@ -4548,12 +4599,12 @@ index 0000000..de6609e
 +}
 diff --git a/frontend/src/lib/jarvis.ts b/frontend/src/lib/jarvis.ts
 new file mode 100644
-index 0000000..6212cd3
+index 0000000..1fa1ceb
 --- /dev/null
 +++ b/frontend/src/lib/jarvis.ts
-@@ -0,0 +1,118 @@
+@@ -0,0 +1,119 @@
 +// Datos propios de JARVIS (/v1/jarvis, servidos por jarvis_ext/web.py).
-+import type { Nube } from './nube';
++import type { Libre, Nube } from './nube';
 +import { useEffect, useState } from 'react';
 +import { apiFetch } from './api';
 +
@@ -4627,6 +4678,7 @@ index 0000000..6212cd3
 +export const revocarDispositivo = (id: string) =>
 +  pedir(`/dispositivos/${encodeURIComponent(id)}`, { method: 'DELETE' });
 +export const leerNube = () => pedir<Nube>('/nube');
++export const leerLibre = () => pedir<Libre>('/freellmapi');
 +export const leerTareas = () => pedir<Tareas>('/tareas');
 +export const pararTarea = (agente: string) =>
 +  pedir(`/tareas/${encodeURIComponent(agente)}/cancelar`, { method: 'POST' });
@@ -4698,13 +4750,13 @@ index 061ea4e..b548154 100644
    t = t.replace(/https?:\/\/\S+/g, '');
 diff --git a/frontend/src/lib/nube.test.ts b/frontend/src/lib/nube.test.ts
 new file mode 100644
-index 0000000..d039193
+index 0000000..6a86959
 --- /dev/null
 +++ b/frontend/src/lib/nube.test.ts
-@@ -0,0 +1,58 @@
+@@ -0,0 +1,75 @@
 +import { afterEach, describe, expect, it, vi } from 'vitest';
 +import type { ChatMessage } from '../types';
-+import { esNube, nombreModelo, turnosParaNube } from './nube';
++import { empresas, esNube, FREELLMAPI, nombreModelo, rutaChat, turnosParaNube } from './nube';
 +import { streamChat } from './sse';
 +
 +const GEMINI = 'nube/gemini-3.8-flash';
@@ -4722,12 +4774,29 @@ index 0000000..d039193
 +      usuario('resume mis notas'), jarvis('OTRO SECRETO'), // sin saber quién contestó: fuera
 +      usuario('fallida'), jarvis('Error: sin cupo', GEMINI),
 +      usuario('¿y de Italia?'),
-+    ]);
++    ], GEMINI);
 +    expect(turnos).toEqual([
 +      { role: 'user', content: '¿capital de Francia?' },
 +      { role: 'assistant', content: 'París' },
 +      { role: 'user', content: '¿y de Italia?' },
 +    ]);
++  });
++
++  it('lo hablado con Gemini no va a FreeLLMAPI, ni al revés', () => {
++    const m = (role: string, content: string, model_id?: string) =>
++      ({ id: content, role, content, timestamp: 0, telemetry: model_id ? { model_id } : undefined }) as ChatMessage;
++    const chat = [
++      m('user', 'a Google'), m('assistant', 'de Google', 'nube/gemini-3.8-flash'),
++      m('user', 'a libre'), m('assistant', 'de libre', FREELLMAPI), m('user', 'nuevo')];
++    expect(turnosParaNube(chat, FREELLMAPI).map((t) => t.content)).toEqual(['a libre', 'de libre', 'nuevo']);
++    expect(turnosParaNube(chat, 'nube/gemini-4-hydrogen').map((t) => t.content)).toEqual(['a Google', 'de Google', 'nuevo']);
++  });
++
++  it('cada servicio por su ruta', () => {
++    expect(rutaChat(FREELLMAPI)).toBe('/v1/jarvis/freellmapi/chat');
++    expect(rutaChat('nube/gemini-3.8-flash')).toBe('/v1/jarvis/nube/chat');
++    expect(rutaChat('qwen3.5:9b')).toBe('/v1/chat/completions');
++    expect(empresas(['google', 'groq', 'raro'])).toBe('Google, Groq o raro');
 +  });
 +
 +  it('nombres y prefijo', () => {
@@ -4762,15 +4831,19 @@ index 0000000..d039193
 +});
 diff --git a/frontend/src/lib/nube.ts b/frontend/src/lib/nube.ts
 new file mode 100644
-index 0000000..5ea67e7
+index 0000000..9a92ad7
 --- /dev/null
 +++ b/frontend/src/lib/nube.ts
-@@ -0,0 +1,40 @@
-+// Gemini en el chat (jarvis_ext/nube.py). Lo que se manda aquí sale del ordenador.
+@@ -0,0 +1,56 @@
++// Gemini (jarvis_ext/nube.py) y FreeLLMAPI (jarvis_ext/freellmapi.py) en el chat. Lo que se manda aquí sale del ordenador.
 +import type { ChatMessage } from '../types';
 +
 +export const PREFIJO_NUBE = 'nube/';
-+export const RUTA_NUBE = '/v1/jarvis/nube/chat';
++/** Modelos gratis de varias empresas. Cuál contesta lo decide FreeLLMAPI entre las permitidas. */
++export const FREELLMAPI = 'nube/freellmapi';
++
++export const rutaChat = (modelo: string): string =>
++  modelo === FREELLMAPI ? '/v1/jarvis/freellmapi/chat' : esNube(modelo) ? '/v1/jarvis/nube/chat' : '/v1/chat/completions';
 +
 +export interface Nube {
 +  activa: boolean;
@@ -4781,24 +4854,36 @@ index 0000000..5ea67e7
 +  max_dia: number;
 +}
 +
++export interface Libre extends Nube {
++  proveedores: string[];
++  /** Por qué no se le manda nada, si ha contestado una empresa no permitida. */
++  bloqueo: string | null;
++}
++
++const EMPRESAS: Record<string, string> = { google: 'Google', groq: 'Groq', mistral: 'Mistral', cerebras: 'Cerebras', openrouter: 'OpenRouter' };
++export const empresas = (ids: string[]): string =>
++  ids.map((id) => EMPRESAS[id] ?? id).join(', ').replace(/, ([^,]*)$/, ' o $1');
++
 +export const esNube = (modelo: string | undefined): boolean => !!modelo?.startsWith(PREFIJO_NUBE);
 +
 +/** nube/gemini-3.8-flash → Gemini 3.8 Flash */
 +export const nombreModelo = (modelo: string): string =>
-+  esNube(modelo)
++  modelo === FREELLMAPI ? 'FreeLLMAPI' : esNube(modelo)
 +    ? modelo.slice(PREFIJO_NUBE.length).split('-').map((p) => p.charAt(0).toUpperCase() + p.slice(1)).join(' ')
 +    : modelo;
 +
 +/**
-+ * Lo que puede ver Gemini: el mensaje nuevo y los turnos que ya contestó él. Los turnos del modelo local se quedan
-+ * fuera, porque sus respuestas pueden llevar el contenido de tus archivos o de tu memoria.
++ * Lo que puede ver el servicio elegido: el mensaje nuevo y los turnos que ya contestó él. Los del modelo local se quedan
++ * fuera, porque sus respuestas pueden llevar el contenido de tus archivos o de tu memoria. Los de Gemini tampoco van a
++ * FreeLLMAPI ni al revés: lo que le contaste a una empresa no se reparte a otras.
 + */
-+export function turnosParaNube(mensajes: ChatMessage[]): Array<{ role: string; content: string }> {
++export function turnosParaNube(mensajes: ChatMessage[], modelo: string): Array<{ role: string; content: string }> {
 +  const salen: ChatMessage[] = [];
 +  mensajes.forEach((m, i) => {
 +    const anterior = mensajes[i - 1];
 +    const contestado = m.role === 'assistant' && m.content && !m.content.startsWith('Error: ');
-+    if (contestado && esNube(m.telemetry?.model_id) && anterior?.role === 'user') {
++    const suyo = esNube(m.telemetry?.model_id) && (m.telemetry?.model_id === FREELLMAPI) === (modelo === FREELLMAPI);
++    if (contestado && suyo && anterior?.role === 'user') {
 +      salen.push(anterior, m);
 +    }
 +  });
@@ -5004,13 +5089,13 @@ index 18332d1..5d86700 100644
      children: [{ type: 'text', value: String(n) }],
    };
 diff --git a/frontend/src/lib/sse.ts b/frontend/src/lib/sse.ts
-index c185c3c..0692e03 100644
+index c185c3c..0df7570 100644
 --- a/frontend/src/lib/sse.ts
 +++ b/frontend/src/lib/sse.ts
 @@ -1,5 +1,6 @@
  import type { ResearchEvent, SSEEvent } from '../types';
  import { getBase, authHeaders } from './api';
-+import { esNube, RUTA_NUBE } from './nube';
++import { esNube, rutaChat } from './nube';
  import { timeZoneHeaders } from './timezone';
  
  export interface ChatRequest {
@@ -5018,7 +5103,7 @@ index c185c3c..0692e03 100644
    stream: true;
    temperature?: number;
    max_tokens?: number;
-+  /** Solo Gemini: la respuesta se va a leer en alto. */
++  /** Solo en la nube: la respuesta se va a leer en alto. */
 +  voz?: boolean;
  }
  
@@ -5028,7 +5113,7 @@ index c185c3c..0692e03 100644
  ): AsyncGenerator<SSEEvent> {
    const base = getBase();
 -  const response = await fetch(`${base}/v1/chat/completions`, {
-+  const response = await fetch(`${base}${esNube(request.model) ? RUTA_NUBE : '/v1/chat/completions'}`, {
++  const response = await fetch(`${base}${rutaChat(request.model)}`, {
      method: 'POST',
      headers: authHeaders({ 'Content-Type': 'application/json', ...timeZoneHeaders() }),
      body: JSON.stringify(request),

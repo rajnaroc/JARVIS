@@ -130,8 +130,8 @@ class Contador:
         with self._cerrojo:
             n = self.hoy()
             if n >= self.maximo:
-                raise ErrorNube(f"Has llegado al límite de {self.maximo} peticiones de hoy a Gemini "
-                                "([nube] max_dia en jarvis.toml). El modelo local sigue disponible.")
+                raise ErrorNube(f"Has llegado al límite de {self.maximo} peticiones de hoy "
+                                "(max_dia en jarvis.toml). El modelo local sigue disponible.")
             self.ruta.write_text(json.dumps({"dia": dt.date.today().isoformat(), "peticiones": n + 1}), encoding="utf-8")
 
 
@@ -197,7 +197,7 @@ def cuerpo(p: Peticion, modelo: str) -> dict[str, Any]:
 
 _FINALES = {
     "length": "\n\n*(Cortado: ha llegado al límite de longitud.)*",
-    "content_filter": "\n\n*(Google ha cortado la respuesta por su filtro de contenido.)*",
+    "content_filter": "\n\n*({servicio} ha cortado la respuesta por su filtro de contenido.)*",
 }
 
 
@@ -231,7 +231,8 @@ def _trozo(texto: str = "", **mas: Any) -> str:
     }, ensure_ascii=False) + "\n\n"
 
 
-async def repetir(cliente: httpx.AsyncClient, r: httpx.Response) -> AsyncIterator[str]:
+async def repetir(cliente: httpx.AsyncClient, r: httpx.Response, motor: str = "gemini",
+                  servicio: str = "Google") -> AsyncIterator[str]:
     """Pasa a la web solo el texto. El final va una vez, con el consumo, porque la web deja de leer ahí."""
     uso, final = None, None
     try:
@@ -245,16 +246,16 @@ async def repetir(cliente: httpx.AsyncClient, r: httpx.Response) -> AsyncIterato
                     yield _trozo(texto)
                 final = e.get("finish_reason") or final
         if final is None:
-            yield _trozo("\n\n*(La conexión con Google se ha cortado: puede faltar el final.)*")
+            yield _trozo(f"\n\n*(La conexión con {servicio} se ha cortado: puede faltar el final.)*")
         elif final in _FINALES:
-            yield _trozo(_FINALES[final])
+            yield _trozo(_FINALES[final].format(servicio=servicio))
     except (httpx.HTTPError, ValueError) as exc:
-        log.warning("Gemini: respuesta cortada (%s)", type(exc).__name__)
-        yield _trozo("\n\n*(La conexión con Google se ha cortado: puede faltar el final.)*")
+        log.warning("%s: respuesta cortada (%s)", servicio, type(exc).__name__)
+        yield _trozo(f"\n\n*(La conexión con {servicio} se ha cortado: puede faltar el final.)*")
     finally:
         await r.aclose()
         await cliente.aclose()
-    yield _trozo(final="stop", telemetry={"engine": "gemini"}, **({"usage": uso} if uso else {}))
+    yield _trozo(final="stop", telemetry={"engine": motor}, **({"usage": uso} if uso else {}))
     yield "data: [DONE]\n\n"
 
 

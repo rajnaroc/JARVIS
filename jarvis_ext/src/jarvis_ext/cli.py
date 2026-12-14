@@ -11,6 +11,7 @@
                           (--acceso-directo: pone el icono en el escritorio)
     jarvisx movil         usar JARVIS desde el móvil por Tailscale (activar, vincular, revocar…)
     jarvisx nube          Gemini en el chat, opcional (clave, quitar)
+    jarvisx freellmapi    modelos gratis de varias empresas, opcional (clave, quitar, desbloquear)
     jarvisx copia         copia de seguridad ahora (listar, restaurar)
     jarvisx inicio        arrancar con Windows en segundo plano (activar, desactivar, parar)
     jarvisx <otra cosa>   igual que `jarvis <otra cosa>` (chat, ask, serve, doctor...),
@@ -74,7 +75,7 @@ def preparar(cfg: jconfig.JarvisConfig | None = None, *, servidor: bool = False)
         from jarvis_ext import automatizacion, copias, espanol, piper, web  # aquí: FastAPI tarda y la consola no lo necesita
 
         permisos.caducar_pendientes()
-        web.instalar(guardia, nube_cfg=cfg.nube, voz_cfg=cfg.voz)
+        web.instalar(guardia, nube_cfg=cfg.nube, voz_cfg=cfg.voz, libre_cfg=cfg.freellmapi)
         piper.instalar()
         espanol.instalar()
         automatizacion.instalar(cfg.automatizacion, guardia,
@@ -191,6 +192,11 @@ def main(argv: list[str] | None = None) -> None:
         remoto.main(argv[1:])
         return
 
+    if argv[:1] == ["freellmapi"]:
+        from jarvis_ext import freellmapi
+
+        freellmapi.main(jconfig.cargar().freellmapi, argv[1:])
+        return
     if argv[:1] == ["nube"]:
         from jarvis_ext import nube
 

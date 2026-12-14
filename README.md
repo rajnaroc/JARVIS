@@ -10,6 +10,7 @@ con permisos propios: todo lo que cambia algo te pide un sí.
 | Instalarlo, actualizarlo, copias de seguridad, arreglarlo si falla | [docs/guia-de-mantenimiento.md](docs/guia-de-mantenimiento.md) |
 | Saber qué protege y qué no | [docs/fase9-seguridad.md](docs/fase9-seguridad.md) |
 | Usar Gemini en el chat y qué se envía a Google | [docs/nube.md](docs/nube.md) |
+| Usar modelos gratis de varias empresas con FreeLLMAPI | [docs/freellmapi.md](docs/freellmapi.md) |
 | Entender el núcleo animado y sus colores | [docs/aspecto.md](docs/aspecto.md) |
 | Ver cómo se hizo cada parte | `docs/fase1-…` a `docs/fase10-…` |
 

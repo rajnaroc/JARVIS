@@ -65,3 +65,11 @@ activa = true
 modelos = ["gemini-3.5-flash-lite", "gemini-4-hydrogen", "gemini-3.8-flash"]
 # Tope propio de peticiones al día, por si tu proyecto de Google tuviera la facturación activada.
 max_dia = 200
+
+[freellmapi]
+# Modelos gratis de varias empresas a través del programa FreeLLMAPI, solo si lo eliges. Mismas reglas que Gemini.
+# Solo usa el perfil «jarvis» de su panel. Clave: `jarvisx freellmapi clave` (nunca la pongas en este archivo).
+activa = true
+# Las únicas empresas que pueden recibir tus mensajes. Si contesta otra, se bloquea.
+proveedores = ["google", "groq", "mistral"]
+max_dia = 200

@@ -23,7 +23,7 @@ la conversación abierta, la respuesta se lee frase a frase mientras llega y el 
 
 Mientras entrena FrankyCoach, la voz se pausa igual que el resto y no transcribe nada.
 
-Con Gemini elegido, lo que digas sale hacia Google como texto, igual que si lo escribes. El audio no sale del PC.
+Con Gemini o FreeLLMAPI elegidos, lo que digas sale como texto, igual que si lo escribes. El audio no sale del PC.
 
 En la web también: micrófono para dictar y botón para escuchar cada respuesta. Se activan en Ajustes, Voz («Leer siempre»
 las lee solas). En un navegador que ya se había usado antes hay que activarlos a mano la primera vez.

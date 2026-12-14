@@ -1,0 +1,129 @@
+"""FreeLLMAPI: qué sale, a quién, y el bloqueo si contesta quien no debe. El programa se sustituye por uno de mentira."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import httpx
+import pytest
+from fastapi import APIRouter, FastAPI
+from fastapi.testclient import TestClient
+
+from jarvis_ext import config as jconfig
+from jarvis_ext import freellmapi as fl
+from jarvis_ext import nube
+
+CLAVE = "freellmapi-de-prueba"
+PIDE = {"model": fl.MODELO, "messages": [{"role": "user", "content": "hola"}], "max_tokens": 1000}
+CHAT = "/v1/jarvis/freellmapi/chat"
+CUERPO = (b'data: {"choices":[{"delta":{"content":"Hola"},"finish_reason":null}]}\n\n'
+          b'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n')
+
+
+class Programa:
+    def __init__(self) -> None:
+        self.peticiones: list[httpx.Request] = []
+        self.codigo, self.cabeceras = 200, {"x-routed-via": "groq/llama-3.3"}
+        self.fallo: Exception | None = None
+
+    def __call__(self, p: httpx.Request) -> httpx.Response:
+        self.peticiones.append(p)
+        if self.fallo:
+            raise self.fallo
+        return httpx.Response(self.codigo, headers=self.cabeceras, content=CUERPO)
+
+
+@pytest.fixture
+def programa(monkeypatch: pytest.MonkeyPatch) -> Programa:
+    p = Programa()
+    monkeypatch.setattr(fl, "_cliente", lambda: httpx.AsyncClient(transport=httpx.MockTransport(p)))
+    monkeypatch.setattr(fl, "leer_clave", lambda nombre: CLAVE if nombre == fl.CREDENCIAL else None)
+    return p
+
+
+def app(tmp_path: Path, **cfg) -> TestClient:
+    c = jconfig.FreeLLMAPIConfig(**{"activa": True, **cfg})
+    r, a = APIRouter(prefix="/v1/jarvis"), FastAPI()
+    fl.anadir_rutas(r, c, nube.Contador(tmp_path / "f.json", c.max_dia), fl.Bloqueo(tmp_path / "b.json"))
+    a.include_router(r)
+    return TestClient(a)
+
+
+def test_contesta_y_dice_quien(programa, tmp_path):
+    r = app(tmp_path).post(CHAT, json=PIDE)
+    assert r.status_code == 200 and "Hola" in r.text and "FreeLLMAPI: groq/llama-3.3" in r.text
+
+
+def test_solo_sale_la_conversacion_y_solo_con_su_perfil(programa, tmp_path):
+    app(tmp_path).post(CHAT, json={**PIDE, "tools": [{"x": 1}], "user": "Aaron"})
+    p, = programa.peticiones
+    assert str(p.url) == "http://127.0.0.1:31415/v1/chat/completions" and p.headers["authorization"] == f"Bearer {CLAVE}"
+    d = json.loads(p.content)
+    assert set(d) == {"model", "messages", "max_tokens", "stream", "stream_options"}
+    assert d["model"] == "auto:jarvis" and d["messages"][1:] == PIDE["messages"] and d["max_tokens"] == 1000
+
+
+@pytest.mark.parametrize("papel", ["system", "tool"])
+def test_ni_system_ni_tool(programa, tmp_path, papel):
+    r = app(tmp_path).post(CHAT, json={**PIDE, "messages": [{"role": papel, "content": "x"}]})
+    assert r.status_code == 422 and not programa.peticiones
+
+
+@pytest.mark.parametrize(("codigo", "cabeceras", "dice"), [
+    (200, {"x-routed-via": "kilo/algo"}, "kilo"),
+    (200, {"x-routed-via": "groq/a", "x-fallback-trail": "aihorde/b key1=timeout; google/c key2=x"}, "aihorde"),
+    (503, {"x-fallback-trail": "kilo/b key1=timeout"}, "kilo"),
+    (200, {}, "desconocido"),
+])
+def test_empresa_no_permitida_bloquea(programa, tmp_path, codigo, cabeceras, dice):
+    programa.codigo, programa.cabeceras = codigo, cabeceras
+    c = app(tmp_path)
+    r = c.post(CHAT, json=PIDE)
+    assert r.status_code == 502 and dice in r.json()["detail"] and "Hola" not in r.text
+    programa.codigo, programa.cabeceras = 200, {"x-routed-via": "groq/a"}
+    c = app(tmp_path)  # sigue tras reiniciar
+    assert c.post(CHAT, json=PIDE).status_code == 409 and len(programa.peticiones) == 1
+    assert dice in c.get("/v1/jarvis/freellmapi").json()["bloqueo"]
+    fl.Bloqueo(tmp_path / "b.json").quitar()
+    assert c.post(CHAT, json=PIDE).status_code == 200
+
+
+def test_bloqueo_ilegible_sigue_bloqueando(programa, tmp_path):
+    (tmp_path / "b.json").write_text("{roto", encoding="utf-8")
+    assert app(tmp_path).post(CHAT, json=PIDE).status_code == 409 and not programa.peticiones
+
+
+@pytest.mark.parametrize("via", ["cache", "idempotency"])
+def test_respuesta_repetida_no_bloquea(programa, tmp_path, via):
+    programa.cabeceras = {"x-routed-via": via}
+    assert app(tmp_path).post(CHAT, json=PIDE).status_code == 200
+
+
+@pytest.mark.parametrize(("codigo", "dice"), [(400, "perfil"), (401, "clave"), (429, "cupo"), (503, "cupo"), (500, "500")])
+def test_errores_en_claro(programa, tmp_path, codigo, dice):
+    programa.codigo, programa.cabeceras = codigo, {}
+    r = app(tmp_path).post(CHAT, json=PIDE)
+    assert r.status_code == 502 and dice in r.json()["detail"]
+    assert app(tmp_path).get("/v1/jarvis/freellmapi").json()["bloqueo"] is None
+
+
+@pytest.mark.parametrize(("fallo", "dice"), [(httpx.ConnectError("x"), "no está abierto"), (httpx.ReadTimeout("x"), "60 s")])
+def test_sin_programa(programa, tmp_path, fallo, dice):
+    programa.fallo = fallo
+    assert dice in app(tmp_path).post(CHAT, json=PIDE).json()["detail"]
+
+
+def test_apagado_sin_clave_y_tope(programa, tmp_path, monkeypatch):
+    assert app(tmp_path, activa=False).post(CHAT, json=PIDE).status_code == 403
+    assert app(tmp_path).post(CHAT, json={**PIDE, "model": "nube/otro"}).status_code == 400
+    c = app(tmp_path, max_dia=1)
+    c.post(CHAT, json=PIDE)
+    assert "límite de 1" in c.post(CHAT, json=PIDE).json()["detail"] and len(programa.peticiones) == 1
+    monkeypatch.setattr(fl, "leer_clave", lambda nombre: None)
+    assert c.post(CHAT, json=PIDE).status_code == 409
+    assert c.get("/v1/jarvis/freellmapi").json()["lista"] is False
+
+
+def test_por_defecto_apagado():
+    assert jconfig.FreeLLMAPIConfig().activa is False
