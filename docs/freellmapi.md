@@ -4,8 +4,9 @@
 de muchas empresas, con tus propias claves, y cambia de una a otra cuando se agota el cupo. JARVIS lo usa como opción
 aparte, con las reglas de Gemini (`docs/nube.md`): solo la conversación y solo si lo eliges.
 
-**Estado:** la parte de JARVIS está hecha y probada contra un programa de mentira. FreeLLMAPI no está instalado, así que
-falta la prueba real.
+**Estado:** instalado el 14-dic-2026 desde la Microsoft Store (versión 0.16.72). Solo atiende en este PC
+(`127.0.0.1:31415`) y pide clave. Ocupa unos 450 MB de RAM abierto. Con la clave guardada, JARVIS ve
+93 modelos.
 
 ## 1. Ponerlo en marcha
 
@@ -52,4 +53,11 @@ Código: `jarvis_ext/freellmapi.py`; en la web, `lib/nube.ts` y `CommandPalette.
 | En la web, con un programa de mentira: contesta Groq | Respuesta, y debajo «groq/llama-3.3-70b» |
 | Igual, con 60 modelos: buscar uno, elegirlo y preguntarle | Bien |
 | Con una lista, contesta una empresa no permitida | No se enseña, avisa y queda bloqueado |
-| Con FreeLLMAPI de verdad | **Pendiente** |
+| Con FreeLLMAPI de verdad, en automático | 3 de 3, en 0,3–1,1 s (contestaron OVH y Groq) |
+| Igual, eligiendo el modelo | 6 de 11 modelos: abajo |
+
+De los elegidos a mano (14-dic-2026): bien y en menos de 4 s, Gemini 3.5 Flash Lite, GPT-OSS 120B, Llama 3.3 70B y Qwen
+3.6 27B; bien pero lentos (45–52 s), los de Kilo. Fallaron Gemini 3.8 Flash, Llama 3.2 3B y los de Mistral. Los de Mistral,
+porque su cuenta responde `out_of_credits`: falta activar el plan gratis en su web.
+
+Que un modelo salga en la lista solo dice que tiene clave, no que vaya a contestar. Para no pensar en ello: «automático».
