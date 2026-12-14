@@ -35,6 +35,8 @@ PREFIJO = "nube/"
 CREDENCIAL = "JARVIS/gemini"
 # El razonamiento de Gemini también gasta de este límite.
 MIN_TOKENS = 8192
+# Con el plan gratis, Google deja a veces la petición en espera sin contestar (visto el 14-dic-2026: más de 120 s).
+ESPERA_S = 60
 
 INSTRUCCIONES = (
     "Eres JARVIS, un asistente personal. Responde en español, con utilidad, concisión y exactitud. Ahora respondes con "
@@ -134,7 +136,7 @@ class Contador:
 
 def _cliente() -> httpx.AsyncClient:
     # trust_env=False: ni proxys ni .netrc del entorno. httpx no sigue redirecciones si no se le pide.
-    return httpx.AsyncClient(timeout=httpx.Timeout(120, connect=10), trust_env=False)
+    return httpx.AsyncClient(timeout=httpx.Timeout(ESPERA_S, connect=10), trust_env=False)
 
 
 def explicar(codigo: int, cuerpo: str) -> str:
@@ -202,6 +204,10 @@ async def abrir(p: Peticion, modelo: str, clave: str) -> tuple[httpx.AsyncClient
         if r.status_code != 200:
             raise ErrorNube(explicar(r.status_code, (await r.aread()).decode(errors="replace")))
         return cliente, r
+    except httpx.ReadTimeout:
+        await cliente.aclose()
+        raise ErrorNube(f"{modelo} no ha contestado en {ESPERA_S} s: Google está saturado. Prueba con Gemini 3.5 Flash "
+                        "Lite o con el modelo local.") from None
     except httpx.HTTPError as exc:
         await cliente.aclose()
         raise ErrorNube(f"No se ha podido conectar con Google ({type(exc).__name__}). ¿Hay internet?") from None

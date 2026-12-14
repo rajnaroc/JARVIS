@@ -110,7 +110,7 @@ class NubeConfig:
     """Gemini para el chat (ver nube.py). Solo se usa si lo eliges y has guardado una clave."""
 
     activa: bool = False
-    modelos: list[str] = field(default_factory=lambda: ["gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.5-flash-lite"])
+    modelos: list[str] = field(default_factory=lambda: ["gemini-3.5-flash-lite", "gemini-4-hydrogen", "gemini-3.8-flash"])
     # peticiones al día, por si tu proyecto de Google tuviera la facturación activada
     max_dia: int = 200
 

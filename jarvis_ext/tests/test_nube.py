@@ -117,6 +117,11 @@ def test_sin_internet(google, tmp_path):
     assert "internet" in app(tmp_path).post("/v1/jarvis/nube/chat", json=PIDE).json()["detail"]
 
 
+def test_google_no_contesta(google, tmp_path):
+    google.respuesta = httpx.ReadTimeout("x")
+    assert "saturado" in app(tmp_path).post("/v1/jarvis/nube/chat", json=PIDE).json()["detail"]
+
+
 @pytest.mark.parametrize(("final", "dice"), [("length", "límite de longitud"), ("content_filter", "filtro"), (None, "cortado")])
 def test_respuesta_incompleta_lo_dice(google, tmp_path, final, dice):
     google.respuesta = httpx.Response(200, content=sse(trozo("Ho"), *([trozo(final=final)] if final else [])))

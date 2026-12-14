@@ -43,5 +43,14 @@ Tope propio: 200 peticiones al día (`[nube] max_dia`), por si el proyecto tuvie
 
 ## Pruebas
 
-357 tests propios y 192 de la web. Una clave falsa, contra Google de verdad, se rechaza con un mensaje claro.
-Pendiente: una conversación real, que necesita la clave del usuario.
+358 tests propios y 192 de la web. Una clave falsa, contra Google de verdad, se rechaza con un mensaje claro.
+
+Con la clave real, 14-dic-2026 sobre las 17 h, plan gratis:
+
+| Modelo | Resultado |
+|---|---|
+| Gemini 3.5 Flash Lite | 2 de 2, en 3 y 6 s. El recomendado |
+| Gemini 4 Hydrogen | 2 de 3, en 5 y 52 s; una vez no contestó en 120 s |
+| Gemini 3.8 Flash | 0 de 2: saturado, y sin contestar en 120 s |
+
+Los que contestaron dijeron que son JARVIS con Gemini y que no pueden tocar archivos. JARVIS espera 60 s como mucho.
