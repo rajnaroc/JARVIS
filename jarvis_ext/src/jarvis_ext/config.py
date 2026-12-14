@@ -15,6 +15,9 @@ from pathlib import Path
 RAIZ_POR_DEFECTO = Path(__file__).resolve().parents[3]
 
 
+SECCIONES = ("pausa", "permisos", "voz", "automatizacion", "copias", "nube")
+
+
 def raiz() -> Path:
     """Carpeta del proyecto JARVIS (JARVIS_HOME la cambia)."""
     return Path(os.environ.get("JARVIS_HOME") or RAIZ_POR_DEFECTO)
@@ -103,12 +106,23 @@ class CopiasConfig:
 
 
 @dataclass(slots=True)
+class NubeConfig:
+    """Gemini para el chat (ver nube.py). Solo se usa si lo eliges y has guardado una clave."""
+
+    activa: bool = False
+    modelos: list[str] = field(default_factory=lambda: ["gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.5-flash-lite"])
+    # peticiones al día, por si tu proyecto de Google tuviera la facturación activada
+    max_dia: int = 200
+
+
+@dataclass(slots=True)
 class JarvisConfig:
     pausa: PausaConfig = field(default_factory=PausaConfig)
     permisos: PermisosConfig = field(default_factory=PermisosConfig)
     voz: VozConfig = field(default_factory=VozConfig)
     automatizacion: AutomatizacionConfig = field(default_factory=AutomatizacionConfig)
     copias: CopiasConfig = field(default_factory=CopiasConfig)
+    nube: NubeConfig = field(default_factory=NubeConfig)
 
     @property
     def fichero_pausa_manual(self) -> Path:
@@ -125,7 +139,7 @@ def cargar(ruta: Path | None = None) -> JarvisConfig:
     with open(ruta, "rb") as fh:
         datos = tomllib.load(fh)
     for seccion, claves in datos.items():
-        destino = getattr(cfg, seccion, None) if seccion in ("pausa", "permisos", "voz", "automatizacion", "copias") else None
+        destino = getattr(cfg, seccion, None) if seccion in SECCIONES else None
         if destino is None or not isinstance(claves, dict):
             raise ValueError(f"{ruta}: sección desconocida: [{seccion}]")
         for clave, valor in claves.items():

@@ -10,6 +10,7 @@
     jarvisx app           JARVIS en su propia ventana; arranca el servidor si hace falta
                           (--acceso-directo: pone el icono en el escritorio)
     jarvisx movil         usar JARVIS desde el móvil por Tailscale (activar, vincular, revocar…)
+    jarvisx nube          Gemini en el chat, opcional (clave, quitar)
     jarvisx copia         copia de seguridad ahora (listar, restaurar)
     jarvisx inicio        arrancar con Windows en segundo plano (activar, desactivar, parar)
     jarvisx <otra cosa>   igual que `jarvis <otra cosa>` (chat, ask, serve, doctor...),
@@ -73,7 +74,7 @@ def preparar(cfg: jconfig.JarvisConfig | None = None, *, servidor: bool = False)
         from jarvis_ext import automatizacion, copias, espanol, piper, web  # aquí: FastAPI tarda y la consola no lo necesita
 
         permisos.caducar_pendientes()
-        web.instalar(guardia)
+        web.instalar(guardia, nube_cfg=cfg.nube)
         piper.instalar()
         espanol.instalar()
         automatizacion.instalar(cfg.automatizacion, guardia,
@@ -188,6 +189,12 @@ def main(argv: list[str] | None = None) -> None:
         from jarvis_ext import remoto
 
         remoto.main(argv[1:])
+        return
+
+    if argv[:1] == ["nube"]:
+        from jarvis_ext import nube
+
+        nube.main(jconfig.cargar().nube, argv[1:])
         return
 
     if argv[:1] == ["copia"]:

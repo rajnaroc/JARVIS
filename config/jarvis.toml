@@ -57,3 +57,11 @@ interrumpir = true
 carpeta = 'D:\Copias\JARVIS'
 cada_h = 24
 conservar = 14
+
+[nube]
+# Gemini en el chat, solo si lo eliges en el selector de modelos. Lo que escribas ahí va a Google; tus archivos, tu
+# memoria y las herramientas, no. Necesita una clave: `jarvisx nube clave` (nunca la pongas en este archivo).
+activa = true
+modelos = ["gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.5-flash-lite"]
+# Tope propio de peticiones al día, por si tu proyecto de Google tuviera la facturación activada.
+max_dia = 200

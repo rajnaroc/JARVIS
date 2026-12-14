@@ -9,6 +9,8 @@
     GET    /v1/jarvis/dispositivos    quién puede entrar desde fuera (ver remoto.py)
     POST   /v1/jarvis/dispositivos/codigo   código para vincular otro; solo desde este PC
     DELETE /v1/jarvis/dispositivos/{id}     revoca uno
+    GET    /v1/jarvis/nube            si Gemini está listo y qué modelos ofrece (ver nube.py)
+    POST   /v1/jarvis/nube/chat       conversación con Gemini; no pasa por OpenJarvis
     POST   /v1/jarvis/vincular        cambia un código por una sesión
 """
 
@@ -23,7 +25,8 @@ from typing import Any
 import httpx
 import psutil
 
-from jarvis_ext import avisos, remoto
+from jarvis_ext import avisos, nube, remoto
+from jarvis_ext.config import NubeConfig
 from jarvis_ext.herramientas.sistema import leer_gpu
 from jarvis_ext.pausa import Guardia
 
@@ -96,8 +99,9 @@ def leer_auditoria(registro: Any, cuantas: int) -> dict[str, Any]:
     return {"eventos": filas, "integro": registro.verify_chain()[0]}
 
 
-def crear_router(guardia: Guardia, dispositivos: Any) -> Any:
+def crear_router(guardia: Guardia, dispositivos: Any, nube_cfg: NubeConfig | None = None) -> Any:
     from fastapi import APIRouter, HTTPException, Query
+    from openjarvis.core.paths import get_config_dir
 
     router = APIRouter(prefix="/v1/jarvis", tags=["jarvis"])
 
@@ -127,7 +131,6 @@ def crear_router(guardia: Guardia, dispositivos: Any) -> Any:
 
     @router.get("/auditoria")
     def auditoria(cuantas: int = Query(50, ge=1, le=500)) -> dict[str, Any]:
-        from openjarvis.core.paths import get_config_dir
         from openjarvis.security.audit import AuditLogger
 
         registro = AuditLogger(get_config_dir() / "audit.db")
@@ -150,11 +153,14 @@ def crear_router(guardia: Guardia, dispositivos: Any) -> Any:
             raise HTTPException(409, "No está en marcha")
         return {"cancelada": agente}
 
+    nube_cfg = nube_cfg or NubeConfig()
+    nube.anadir_rutas(router, nube_cfg, nube.Contador(get_config_dir() / "nube.json", nube_cfg.max_dia))
     remoto.anadir_rutas(router, dispositivos, avisos.en_segundo_plano)
     return router
 
 
-def instalar(guardia: Guardia, dispositivos: Any = None, nombres: Any = None) -> None:
+def instalar(guardia: Guardia, dispositivos: Any = None, nombres: Any = None,
+             nube_cfg: NubeConfig | None = None) -> None:
     """Hace que create_app de OpenJarvis incluya las rutas de JARVIS. Idempotente."""
     from openjarvis.server import app as modulo
 
@@ -165,7 +171,7 @@ def instalar(guardia: Guardia, dispositivos: Any = None, nombres: Any = None) ->
     def create_app(*args: Any, **kwargs: Any) -> Any:
         app = original(*args, **kwargs)
         antes = len(app.router.routes)
-        app.include_router(crear_router(guardia, dispositivos))
+        app.include_router(crear_router(guardia, dispositivos, nube_cfg))
         # La web captura todo lo que no conoce («/{full_path:path}»): las nuestras van delante.
         rutas = app.router.routes
         rutas[:] = rutas[antes:] + rutas[:antes]
