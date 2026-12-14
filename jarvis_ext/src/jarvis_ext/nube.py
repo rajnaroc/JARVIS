@@ -26,6 +26,7 @@ import httpx
 from pydantic import BaseModel, Field
 
 from jarvis_ext.config import NubeConfig
+from jarvis_ext.voz import INSTRUCCION
 
 log = logging.getLogger(__name__)
 
@@ -44,6 +45,9 @@ INSTRUCCIONES = (
     "ves ni tocas el ordenador, los archivos, la memoria ni internet. Nunca digas que has hecho algo en el ordenador. "
     "Si te piden algo así, di que hay que elegir el modelo local. Hoy es {fecha}."
 )
+
+
+POR_VOZ = " " + INSTRUCCION
 
 
 class ErrorNube(RuntimeError):
@@ -174,11 +178,14 @@ class Turno(BaseModel):
 class Peticion(BaseModel):
     model: str
     messages: list[Turno] = Field(min_length=1, max_length=400)
+    voz: bool = False  # la respuesta se va a leer en alto
     max_tokens: int = Field(default=MIN_TOKENS, ge=1, le=65_536)
 
 
 def cuerpo(p: Peticion, modelo: str) -> dict[str, Any]:
     sistema = INSTRUCCIONES.format(modelo=modelo, fecha=dt.date.today().strftime("%d-%m-%Y"))
+    if p.voz:
+        sistema += POR_VOZ
     return {
         "model": modelo,
         "messages": [{"role": "system", "content": sistema}, *(m.model_dump() for m in p.messages)],

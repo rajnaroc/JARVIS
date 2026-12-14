@@ -74,7 +74,7 @@ def preparar(cfg: jconfig.JarvisConfig | None = None, *, servidor: bool = False)
         from jarvis_ext import automatizacion, copias, espanol, piper, web  # aquí: FastAPI tarda y la consola no lo necesita
 
         permisos.caducar_pendientes()
-        web.instalar(guardia, nube_cfg=cfg.nube)
+        web.instalar(guardia, nube_cfg=cfg.nube, voz_cfg=cfg.voz)
         piper.instalar()
         espanol.instalar()
         automatizacion.instalar(cfg.automatizacion, guardia,

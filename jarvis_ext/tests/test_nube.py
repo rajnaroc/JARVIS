@@ -79,6 +79,9 @@ def test_solo_sale_la_conversacion(google, tmp_path):
     assert set(d) == {"model", "messages", "max_tokens", "stream", "stream_options"}
     assert d["model"] == MODELO and d["messages"][1:] == PIDE["messages"]
     assert "no tienes herramientas" in d["messages"][0]["content"]
+    assert "por voz" not in d["messages"][0]["content"]
+    app(tmp_path).post("/v1/jarvis/nube/chat", json={**PIDE, "voz": True})
+    assert "por voz" in json.loads(google.peticiones[1].content)["messages"][0]["content"]
 
 
 @pytest.mark.parametrize("rol", ["system", "tool"])

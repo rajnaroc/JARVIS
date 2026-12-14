@@ -18,6 +18,30 @@ index eeced65..2cd1d43 100644
  </head>
  <body>
    <div id="root"></div>
+diff --git a/frontend/public/micro.js b/frontend/public/micro.js
+new file mode 100644
+index 0000000..ba21b3f
+--- /dev/null
++++ b/frontend/public/micro.js
+@@ -0,0 +1,18 @@
++// Pasa el micrófono a bloques de 512 muestras int16 (32 ms a 16 kHz), que es lo que espera jarvis_ext/voz_web.py.
++class Micro extends AudioWorkletProcessor {
++  bloque = new Int16Array(512);
++  n = 0;
++
++  process([entrada]) {
++    for (const x of entrada[0] ?? []) {
++      this.bloque[this.n++] = Math.max(-1, Math.min(1, x)) * 32767;
++      if (this.n === this.bloque.length) {
++        this.port.postMessage(this.bloque.buffer, [this.bloque.buffer]);
++        this.bloque = new Int16Array(512);
++        this.n = 0;
++      }
++    }
++    return true;
++  }
++}
++registerProcessor('micro', Micro);
 diff --git a/frontend/src/App.tsx b/frontend/src/App.tsx
 index af442ff..22cf6d4 100644
 --- a/frontend/src/App.tsx
@@ -381,10 +405,10 @@ index 408077b..66f42e3 100644
            )}
          </div>
 diff --git a/frontend/src/components/Chat/ChatArea.tsx b/frontend/src/components/Chat/ChatArea.tsx
-index ed886b0..c3fd6a8 100644
+index ed886b0..c5197a3 100644
 --- a/frontend/src/components/Chat/ChatArea.tsx
 +++ b/frontend/src/components/Chat/ChatArea.tsx
-@@ -1,19 +1,20 @@
+@@ -1,19 +1,21 @@
 -import { useRef, useEffect, useState, useCallback } from 'react';
 -import { useNavigate } from 'react-router';
 +import { useRef, useEffect } from 'react';
@@ -398,6 +422,7 @@ index ed886b0..c3fd6a8 100644
 -import { listConnectors } from '../../lib/connectors-api';
 +import { ETIQUETAS, modoNucleo, useNucleo } from '../../lib/nucleo';
 +import { useEstado } from '../../lib/jarvis';
++import { conversando, useConversacion } from '../../lib/conversacion';
 +import { Nucleo } from '../Jarvis/Nucleo';
 +import { PanelRightOpen, PanelRightClose } from 'lucide-react';
  
@@ -412,7 +437,7 @@ index ed886b0..c3fd6a8 100644
  }
  
  export function ChatArea() {
-@@ -22,7 +23,6 @@ export function ChatArea() {
+@@ -22,7 +24,6 @@ export function ChatArea() {
    const streamState = useAppStore((s) => s.streamState);
    const systemPanelOpen = useAppStore((s) => s.systemPanelOpen);
    const toggleSystemPanel = useAppStore((s) => s.toggleSystemPanel);
@@ -420,7 +445,16 @@ index ed886b0..c3fd6a8 100644
    const listRef = useRef<HTMLDivElement>(null);
    const shouldAutoScroll = useRef(true);
    const wasStreaming = useRef(false);
-@@ -87,16 +87,6 @@ export function ChatArea() {
+@@ -62,7 +63,7 @@ export function ChatArea() {
+     streamingConversationRef.current = isCurrentChatStreaming ? activeId : null;
+ 
+     if (!justFinished) return;
+-    if (!voiceOutputEnabled || !voiceAutoplay) return;
++    if (!voiceOutputEnabled || !voiceAutoplay || conversando()) return; // conversando ya se lee frase a frase
+ 
+     if (!last || last.role !== 'assistant' || activeId === null) return;
+ 
+@@ -87,16 +88,6 @@ export function ChatArea() {
    }, [activeId, messages, streamState.isStreaming, isCurrentChatStreaming, voiceOutputEnabled, voiceAutoplay]);
    const currentStreamContent = isCurrentChatStreaming ? streamState.content : '';
  
@@ -437,13 +471,14 @@ index ed886b0..c3fd6a8 100644
    useEffect(() => {
      // Sending a message always pins the view to the bottom, even if the
      // user had scrolled up to read earlier messages.
-@@ -130,102 +120,48 @@ export function ChatArea() {
+@@ -130,102 +121,49 @@ export function ChatArea() {
  
    const isEmpty = messages.length === 0 && !isCurrentChatStreaming;
  
 +  const animado = useAppStore((s) => s.settings.animaciones);
 +  const { escucha, permiso } = useNucleo();
-+  const hablando = useTtsStore((s) => s.state === 'speaking');
++  const leyendo = useTtsStore((s) => s.state === 'speaking');
++  const hablando = useConversacion((s) => s.fase === 'hablando') || leyendo;
 +  const { estado, fallo } = useEstado(10_000);
 +  const modo = modoNucleo({
 +    fallo, permiso, escucha, hablando,
@@ -561,21 +596,22 @@ index ed886b0..c3fd6a8 100644
          ) : (
            <div className="max-w-[var(--chat-max-width)] mx-auto px-4 py-6">
 diff --git a/frontend/src/components/Chat/InputArea.tsx b/frontend/src/components/Chat/InputArea.tsx
-index 97a78df..2911070 100644
+index 97a78df..601e4b4 100644
 --- a/frontend/src/components/Chat/InputArea.tsx
 +++ b/frontend/src/components/Chat/InputArea.tsx
-@@ -1,8 +1,9 @@
+@@ -1,8 +1,10 @@
  import { useState, useRef, useCallback, useEffect } from 'react';
 -import { Send, Square, Paperclip, Search } from 'lucide-react';
-+import { Send, Square, Paperclip, Search, Cloud } from 'lucide-react';
++import { Send, Square, Paperclip, Search, Cloud, AudioLines } from 'lucide-react';
  import { toast } from 'sonner';
  import { useAppStore, generateId } from '../../lib/store';
  import { streamChat, streamResearch } from '../../lib/sse';
++import { apagar, callarse, encender, INSTRUCCION_VOZ, TEXTO_FASE, useConversacion, type Locutor } from '../../lib/conversacion';
 +import { esNube, nombreModelo, turnosParaNube } from '../../lib/nube';
  import { fetchSavings } from '../../lib/api';
  import { listConnectors, getSyncStatus } from '../../lib/connectors-api';
  import { serializeToolCallArguments } from '../../lib/tool-call';
-@@ -99,7 +100,9 @@ export function InputArea() {
+@@ -99,9 +101,13 @@ export function InputArea() {
    const setStreamState = useAppStore((s) => s.setStreamState);
    const resetStream = useAppStore((s) => s.resetStream);
    const modelLoading = useAppStore((s) => s.modelLoading);
@@ -585,17 +621,50 @@ index 97a78df..2911070 100644
 +  const deepResearch = useAppStore((s) => s.deepResearch) && !nube;
    const setDeepResearch = useAppStore((s) => s.setDeepResearch);
    const corpusSync = useResearchCorpusSync(deepResearch);
++  const fase = useConversacion((s) => s.fase);
++  const enCurso = useRef<Promise<void>>(Promise.resolve());
    const isCurrentChatStreaming = streamState.isStreaming && streamState.conversationId === activeId;
-@@ -176,7 +179,7 @@ export function InputArea() {
-     const content = input.trim();
-     if (!content || streamState.isStreaming) return;
+ 
+   const {
+@@ -128,7 +134,7 @@ export function InputArea() {
+     prevModelRef.current = selectedModel;
+   }, [selectedModel, streamState.isStreaming, resetStream]);
+ 
+-  const micDisabled = !speechEnabled || !speechAvailable || streamState.isStreaming;
++  const micDisabled = !speechEnabled || !speechAvailable || streamState.isStreaming || fase !== 'apagada';
+   const micReason: 'not-enabled' | 'no-backend' | 'streaming' | undefined =
+     !speechEnabled ? 'not-enabled'
+     : !speechAvailable ? 'no-backend'
+@@ -172,17 +178,22 @@ export function InputArea() {
+     resetStream();
+   }, [resetStream]);
+ 
+-  const sendMessage = useCallback(async () => {
+-    const content = input.trim();
+-    if (!content || streamState.isStreaming) return;
++  const sendMessage = useCallback(async (dicho?: string, locutor?: Locutor) => {
++    const content = (dicho ?? input).trim();
++    // Del store y no del render: por voz se llama justo al acabar la respuesta anterior.
++    if (!content || useAppStore.getState().streamState.isStreaming) return;
      if (!selectedModel) {
 -      toast.error('Pick a model first (⌘K)');
 +      toast.error('Elige antes un modelo (Ctrl+K)');
++      locutor?.encolar('Elige antes un modelo.');
        return;
      }
  
-@@ -197,10 +200,12 @@ export function InputArea() {
+-    setInput('');
++    if (dicho === undefined) setInput('');
+ 
+-    let convId = activeId;
++    let acabar = () => {};
++    enCurso.current = new Promise((r) => { acabar = r; });
++
++    let convId = useAppStore.getState().activeId;
+     if (!convId) {
+       convId = createConversation(selectedModel);
+     }
+@@ -197,10 +208,12 @@ export function InputArea() {
  
      // Build API messages before adding assistant placeholder
      const currentMessages = useAppStore.getState().messages;
@@ -612,7 +681,7 @@ index 97a78df..2911070 100644
  
      const assistantMsg: ChatMessage = {
        id: generateId(),
-@@ -225,7 +230,7 @@ export function InputArea() {
+@@ -225,7 +238,7 @@ export function InputArea() {
      let usage: TokenUsage | undefined;
      let complexity: { score: number; tier: string; suggested_max_tokens: number } | undefined;
      let audioMeta: { url: string } | undefined;
@@ -621,7 +690,7 @@ index 97a78df..2911070 100644
      const toolCalls: ToolCallInfo[] = [];
      const researchTraces: ResearchSearchTrace[] = [];
      const researchSourcesByRef = new Map<number, ResearchSource>();
-@@ -237,7 +242,7 @@ export function InputArea() {
+@@ -237,7 +250,7 @@ export function InputArea() {
      setStreamState({
        conversationId: convId,
        isStreaming: true,
@@ -630,7 +699,7 @@ index 97a78df..2911070 100644
        elapsedMs: 0,
        activeToolCalls: [],
        content: '',
-@@ -267,7 +272,7 @@ export function InputArea() {
+@@ -267,7 +280,7 @@ export function InputArea() {
                status: 'pending',
              };
              researchTraces.push(trace);
@@ -639,7 +708,7 @@ index 97a78df..2911070 100644
              updateLastAssistant(
                convId,
                accumulatedContent,
-@@ -339,16 +344,16 @@ export function InputArea() {
+@@ -339,16 +352,16 @@ export function InputArea() {
              // missing, KnowledgeStore locked, etc.). Without surfacing the
              // message, the user sees only the generic "No response was
              // generated" fallback and has no way to self-diagnose.
@@ -659,7 +728,22 @@ index 97a78df..2911070 100644
              });
              toast.error(msg, { duration: 8000 });
            } else if (ev.type === 'done') {
-@@ -384,12 +389,12 @@ export function InputArea() {
+@@ -378,18 +391,26 @@ export function InputArea() {
+         }
+       } else {
+       for await (const sseEvent of streamChat(
+-        { model: selectedModel, messages: apiMessages, stream: true, temperature, max_tokens: maxTokens },
++        {
++          model: selectedModel,
++          // Gemini no admite mensajes de sistema desde la web: la instrucción la pone el servidor.
++          messages: locutor && !nube ? [{ role: 'system', content: INSTRUCCION_VOZ }, ...apiMessages] : apiMessages,
++          stream: true,
++          temperature,
++          max_tokens: maxTokens,
++          ...(locutor && nube ? { voz: true } : {}),
++        },
+         controller.signal,
+       )) {
          const eventName = sseEvent.event;
  
          if (eventName === 'agent_turn_start') {
@@ -675,7 +759,7 @@ index 97a78df..2911070 100644
            });
          } else if (eventName === 'tool_call_start') {
            try {
-@@ -402,7 +407,7 @@ export function InputArea() {
+@@ -402,7 +423,7 @@ export function InputArea() {
              };
              toolCalls.push(tc);
              setStreamState({
@@ -684,7 +768,7 @@ index 97a78df..2911070 100644
                activeToolCalls: [...toolCalls],
              });
              updateLastAssistant(convId, accumulatedContent, [...toolCalls]);
-@@ -423,7 +428,7 @@ export function InputArea() {
+@@ -423,7 +444,7 @@ export function InputArea() {
                tc.result = data.result;
              }
              setStreamState({
@@ -693,7 +777,23 @@ index 97a78df..2911070 100644
                activeToolCalls: [...toolCalls],
              });
              updateLastAssistant(convId, accumulatedContent, [...toolCalls]);
-@@ -466,7 +471,7 @@ export function InputArea() {
+@@ -439,6 +460,7 @@ export function InputArea() {
+             if (delta?.content) {
+               if (!ttftMs) ttftMs = Date.now() - startTime;
+               accumulatedContent += delta.content;
++              locutor?.seguir(accumulatedContent);
+               setStreamState({ content: accumulatedContent, phase: '' });
+ 
+               const now = Date.now();
+@@ -459,14 +481,14 @@ export function InputArea() {
+     } catch (err: any) {
+       if (err.name === 'AbortError') {
+         // User cancelled or model switch — keep whatever was accumulated
+-        if (!accumulatedContent) accumulatedContent = '(Generation stopped)';
++        if (!accumulatedContent) accumulatedContent = '(Detenido)';
+       } else {
+         const errMsg = err?.message || String(err);
+         accumulatedContent =
            accumulatedContent || `Error: ${errMsg}`;
          useAppStore.getState().addLogEntry({
            timestamp: Date.now(), level: 'error', category: 'chat',
@@ -702,16 +802,31 @@ index 97a78df..2911070 100644
          });
        }
        // If we tore out mid-research, make sure the live System panel
-@@ -474,7 +479,7 @@ export function InputArea() {
+@@ -474,8 +496,9 @@ export function InputArea() {
        useAppStore.getState().setLiveEnergy(null);
      } finally {
        if (!accumulatedContent) {
 -        accumulatedContent = 'No response was generated. Please try again.';
 +        accumulatedContent = 'No ha habido respuesta. Prueba otra vez.';
        }
++      locutor?.seguir(accumulatedContent, true);
        const totalMs = Date.now() - startTime;
        const appState = useAppStore.getState();
-@@ -542,6 +547,7 @@ export function InputArea() {
+       const selectedOwner = appState.models.find((m) => m.id === selectedModel)?.owned_by;
+@@ -530,33 +553,80 @@ export function InputArea() {
+           .then((data) => useAppStore.getState().setSavings(data))
+           .catch(() => {});
+       }
++      acabar();
+     }
+   }, [
+     input,
+-    activeId,
+     selectedModel,
+-    streamState.isStreaming,
+     createConversation,
+     addMessage,
+     updateLastAssistant,
      setStreamState,
      resetStream,
      deepResearch,
@@ -719,10 +834,58 @@ index 97a78df..2911070 100644
      temperature,
      maxTokens,
    ]);
-@@ -557,6 +563,15 @@ export function InputArea() {
+ 
++  // La conversación dura más que un render: siempre llama a la última versión.
++  const errorVoz = useConversacion((s) => s.error);
++  const ultimos = useRef({ sendMessage, stopStreaming });
++  useEffect(() => {
++    ultimos.current = { sendMessage, stopStreaming };
++  });
++  useEffect(() => () => apagar(), []); // al salir del chat se cierra el micrófono
++  useEffect(() => {
++    if (errorVoz) toast.error(errorVoz, { duration: 8000 });
++  }, [errorVoz]);
++  const alternarConversacion = () => {
++    if (fase !== 'apagada') return apagar();
++    void encender({
++      preguntar: async (texto, locutor) => {
++        await enCurso.current; // la respuesta cortada aún tiene que guardar lo suyo
++        await ultimos.current.sendMessage(texto, locutor);
++      },
++      parar: () => ultimos.current.stopStreaming(),
++    });
++  };
++
+   const handleKeyDown = (e: React.KeyboardEvent) => {
+     if (e.key === 'Enter' && !e.shiftKey) {
+       e.preventDefault();
+-      sendMessage();
++      void sendMessage();
+     }
+   };
+ 
+   return (
      <div className="px-4 pb-4 pt-2" style={{ maxWidth: 'var(--chat-max-width)', margin: '0 auto', width: '100%' }}>
        <div className="mb-2 flex flex-col gap-1">
-         <div className="flex items-center gap-2">
+-        <div className="flex items-center gap-2">
++        <div className="flex items-center gap-2 flex-wrap">
++          {speechAvailable && (
++            <button
++              type="button"
++              onClick={alternarConversacion}
++              aria-pressed={fase !== 'apagada'}
++              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs transition-colors cursor-pointer shrink-0"
++              style={{
++                background: fase !== 'apagada' ? 'var(--color-accent-subtle)' : 'transparent',
++                border: `1px solid ${fase !== 'apagada' ? 'var(--color-accent)' : 'var(--color-border)'}`,
++                color: fase !== 'apagada' ? 'var(--color-accent)' : 'var(--color-text-tertiary)',
++              }}
++              title={fase !== 'apagada' ? 'Cerrar el micrófono' : 'Hablar con JARVIS: «Jarvis, ¿qué hora es?»'}
++            >
++              <AudioLines size={12} />
++              {TEXTO_FASE[fase]}
++            </button>
++          )}
 +          {nube ? (
 +            <div className="flex items-center gap-1.5 px-1 text-xs" style={{ color: 'var(--color-warning)' }}>
 +              <Cloud size={12} className="shrink-0" />
@@ -735,7 +898,7 @@ index 97a78df..2911070 100644
            <button
              type="button"
              onClick={() => setDeepResearch(!deepResearch)}
-@@ -568,18 +583,19 @@ export function InputArea() {
+@@ -568,18 +638,19 @@ export function InputArea() {
                border: `1px solid ${deepResearch ? 'var(--color-accent)' : 'var(--color-border)'}`,
                color: deepResearch ? 'var(--color-accent)' : 'var(--color-text-tertiary)',
              }}
@@ -758,7 +921,7 @@ index 97a78df..2911070 100644
              <span key={corpusSync.itemsSynced} className="sync-bump" style={{ color: 'var(--color-text-secondary)' }}>
                {corpusSync.itemsSynced.toLocaleString()}
              </span>{' '}
-@@ -600,7 +616,7 @@ export function InputArea() {
+@@ -600,7 +671,7 @@ export function InputArea() {
            value={input}
            onChange={(e) => setInput(e.target.value)}
            onKeyDown={handleKeyDown}
@@ -767,8 +930,15 @@ index 97a78df..2911070 100644
            rows={1}
            className="flex-1 bg-transparent outline-none resize-none text-sm leading-relaxed"
            style={{ color: 'var(--color-text)', maxHeight: '200px' }}
-@@ -611,22 +627,24 @@ export function InputArea() {
-             onClick={stopStreaming}
+@@ -608,25 +679,30 @@ export function InputArea() {
+         />
+         {isCurrentChatStreaming ? (
+           <button
+-            onClick={stopStreaming}
++            onClick={() => {
++              callarse();
++              stopStreaming();
++            }}
              className="p-2 rounded-xl transition-colors shrink-0 cursor-pointer"
              style={{ background: 'var(--color-error)', color: 'var(--color-on-accent)' }}
 -            title="Stop generating"
@@ -793,14 +963,15 @@ index 97a78df..2911070 100644
 +              />
 +            )}
              <button
-               onClick={sendMessage}
+-              onClick={sendMessage}
++              onClick={() => void sendMessage()}
                disabled={streamState.isStreaming || !input.trim() || modelLoading || !selectedModel}
 -              title={selectedModel ? 'Send message' : 'Pick a model first (⌘K)'}
 +              title={selectedModel ? 'Enviar' : 'Elige antes un modelo (Ctrl+K)'}
                className="p-2 rounded-xl transition-colors shrink-0 cursor-pointer disabled:opacity-30 disabled:cursor-default"
                style={{
                  background: input.trim() ? 'var(--color-accent)' : 'var(--color-bg-tertiary)',
-@@ -640,8 +658,8 @@ export function InputArea() {
+@@ -640,8 +716,8 @@ export function InputArea() {
        </div>
        <div className="flex items-center justify-center mt-2 text-[11px]" style={{ color: 'var(--color-text-tertiary)' }}>
          <span>
@@ -3897,6 +4068,484 @@ index 049d231..a04f551 100644
    }
    return res.json();
  }
+diff --git a/frontend/src/lib/conversacion.test.ts b/frontend/src/lib/conversacion.test.ts
+new file mode 100644
+index 0000000..10571ed
+--- /dev/null
++++ b/frontend/src/lib/conversacion.test.ts
+@@ -0,0 +1,176 @@
++import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
++
++const dichas: string[] = [];
++vi.mock('./api', () => ({
++  getBase: () => '',
++  synthesizeSpeech: vi.fn(async (t: string) => { dichas.push(t); return new Blob([t]); }),
++}));
++
++import { apagar, encender, Locutor, partirFrases, useConversacion, type Interlocutor } from './conversacion';
++import { useNucleo } from './nucleo';
++
++let audios: AudioFalso[] = [];
++class AudioFalso extends EventTarget {
++  paused = true;
++  currentTime = 0;
++  constructor(public url: string) { super(); audios.push(this); }
++  async play() { this.paused = false; }
++  pause() { this.paused = true; }
++  acabar() { this.dispatchEvent(new Event('ended')); }
++}
++let socket: SocketFalso;
++class SocketFalso {
++  static OPEN = 1;
++  readyState = 1;
++  enviado: unknown[] = [];
++  onmessage?: (e: { data: string }) => void;
++  onclose?: () => void;
++  constructor(public url: string) { socket = this; }
++  send(d: unknown) { this.enviado.push(typeof d === 'string' ? JSON.parse(d) : d); }
++  close() { this.readyState = 3; }
++  llega(m: unknown) { this.onmessage?.({ data: JSON.stringify(m) }); }
++}
++const pista = { stop: vi.fn(), onended: null };
++const pasar = () => new Promise((r) => setTimeout(r, 5));
++const fase = () => useConversacion.getState().fase;
++
++beforeEach(() => {
++  dichas.length = 0;
++  audios = [];
++  vi.stubGlobal('Audio', AudioFalso);
++  vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:x', revokeObjectURL: () => undefined }));
++  vi.stubGlobal('WebSocket', SocketFalso);
++  vi.stubGlobal('window', { location: { href: 'http://localhost:8000/' } });
++  vi.stubGlobal('AudioWorkletNode', class { port = {}; });
++  vi.stubGlobal('AudioContext', class {
++    audioWorklet = { addModule: async () => undefined };
++    createMediaStreamSource = () => ({ connect: () => undefined });
++    createAnalyser = () => ({});
++    close = async () => undefined;
++  });
++  vi.stubGlobal('navigator', {
++    mediaDevices: { getUserMedia: vi.fn(async () => ({ getTracks: () => [pista], getAudioTracks: () => [pista] })) },
++  });
++});
++afterEach(() => {
++  apagar();
++  vi.unstubAllGlobals();
++});
++
++describe('partirFrases', () => {
++  it('solo da frases acabadas', () => {
++    expect(partirFrases('Hola, ¿qué tal? Son las cin')).toEqual({ frases: ['Hola, ¿qué tal?'], resto: 'Son las cin' });
++    expect(partirFrases('Son 3.5 gigas').frases).toEqual([]);
++  });
++});
++
++describe('Locutor', () => {
++  it('lee cada frase una vez y en orden mientras llega el texto', async () => {
++    const l = new Locutor();
++    l.seguir('La primera frase. La seg');
++    l.seguir('La primera frase. La segunda frase. Y');
++    l.seguir('La primera frase. La segunda frase. Y fin', true);
++    await pasar();
++    expect(dichas).toEqual(['La primera frase.', 'La segunda frase.', 'Y fin']);
++    expect(audios).toHaveLength(1); // de una en una
++    for (let i = 0; i < 3; i++) { audios[i].acabar(); await pasar(); }
++    await l.fin;
++    expect(audios).toHaveLength(3);
++  });
++
++  it('al callarlo para lo que suena y no sigue', async () => {
++    const l = new Locutor();
++    l.seguir('La primera frase. La segunda frase. ', true);
++    await pasar();
++    l.callar();
++    await l.fin;
++    await pasar();
++    expect([audios.length, audios[0].paused]).toEqual([1, true]);
++  });
++});
++
++describe('conversación', () => {
++  const nueva = async (preguntar: Interlocutor['preguntar']) => {
++    const parar = vi.fn();
++    await encender({ preguntar, parar });
++    socket.llega({ tipo: 'listo' });
++    return parar;
++  };
++
++  it('pregunta, habla y se queda atento', async () => {
++    const preguntas: string[] = [];
++    await nueva(async (t, l) => { preguntas.push(t); l.seguir('Son las cinco.', true); });
++    expect([fase(), socket.url]).toEqual(['dormido', 'ws://localhost:8000/v1/jarvis/voz']);
++    socket.llega({ tipo: 'frase', accion: 'orden', texto: '¿qué hora es?' });
++    await pasar();
++    expect([preguntas, fase()]).toEqual([['¿qué hora es?'], 'hablando']);
++    audios[0].acabar();
++    await pasar();
++    expect(fase()).toBe('atento');
++    expect(useNucleo.getState().escucha).toBe('recording');
++    expect(socket.enviado).toEqual([
++      { estado: 'ocupado', atento: false }, { estado: 'hablando', atento: false }, { estado: 'libre', atento: true }]);
++    socket.llega({ tipo: 'atento', activo: false });
++    expect([fase(), useNucleo.getState().escucha]).toEqual(['dormido', 'idle']);
++  });
++
++  it('si le hablas encima se calla y la respuesta cortada no toca nada después', async () => {
++    const parar = await nueva(async (_, l) => { l.seguir('Una respuesta larga. Y', false); await pasar(); });
++    socket.llega({ tipo: 'frase', accion: 'orden', texto: 'a' });
++    await pasar();
++    socket.llega({ tipo: 'interrumpe' });
++    parar.mockClear();
++    await pasar(); await pasar();
++    expect([fase(), audios[0].paused]).toEqual(['atento', true]);
++  });
++
++  it('una orden nueva espera a que acabe la anterior', async () => {
++    const orden: string[] = [];
++    await nueva(async (t) => { orden.push(`+${t}`); await pasar(); orden.push(`-${t}`); });
++    socket.llega({ tipo: 'frase', accion: 'orden', texto: 'a' });
++    await Promise.resolve(); await Promise.resolve();
++    socket.llega({ tipo: 'frase', accion: 'orden', texto: 'b' });
++    await pasar(); await pasar(); await pasar(); await pasar();
++    expect(orden).toEqual(['+a', '-a', '+b', '-b']);
++  });
++
++  it('avisa en alto si hace falta permiso', async () => {
++    let seguir = () => {};
++    await nueva((_, l) => new Promise((r) => { seguir = () => { l.seguir('', true); r(); }; }));
++    socket.llega({ tipo: 'frase', accion: 'orden', texto: 'crea un archivo' });
++    await pasar();
++    useNucleo.setState({ permiso: true });
++    await pasar();
++    useNucleo.setState({ permiso: false });
++    expect(dichas).toEqual(['Necesito tu permiso. Lo tienes en la pantalla.']);
++    seguir();
++  });
++
++  it('despedida, pausa y apagado cierran bien', async () => {
++    const preguntar = vi.fn(async () => undefined);
++    await nueva(preguntar);
++    socket.llega({ tipo: 'frase', accion: 'despedida', texto: 'para' });
++    await pasar(); audios[0].acabar(); await pasar();
++    expect([fase(), preguntar.mock.calls.length]).toEqual(['dormido', 0]);
++    socket.llega({ tipo: 'pausa', motivo: 'entrena' });
++    expect(fase()).toBe('pausa');
++    socket.llega({ tipo: 'pausa', motivo: '' });
++    expect(fase()).toBe('dormido');
++    pista.stop.mockClear();
++    apagar();
++    expect([fase(), pista.stop.mock.calls.length, socket.readyState]).toEqual(['apagada', 1, 3]);
++  });
++
++  it('sin permiso de micrófono lo dice y queda apagada', async () => {
++    vi.mocked(navigator.mediaDevices.getUserMedia).mockRejectedValueOnce(new Error('no'));
++    await encender({ preguntar: async () => undefined, parar: () => undefined });
++    expect(fase()).toBe('apagada');
++    expect(useConversacion.getState().error).toMatch(/micrófono/);
++  });
++
++  it('si se cae JARVIS, suelta el micrófono', async () => {
++    await nueva(async () => undefined);
++    socket.onclose?.();
++    expect([fase(), useConversacion.getState().error]).toEqual(['apagada', 'Se ha cortado la conexión con JARVIS']);
++  });
++});
+diff --git a/frontend/src/lib/conversacion.ts b/frontend/src/lib/conversacion.ts
+new file mode 100644
+index 0000000..de6609e
+--- /dev/null
++++ b/frontend/src/lib/conversacion.ts
+@@ -0,0 +1,290 @@
++// Conversación por voz en la ventana: «Jarvis, …». El navegador capta el micrófono y quita el eco de los altavoces;
++// el servidor (jarvis_ext/voz_web.py) decide qué frases iban con JARVIS. Todo es local y el audio no se guarda.
++import { create } from 'zustand';
++import { getBase, synthesizeSpeech } from './api';
++import { stripThinkTags, toSpeakableText } from './message-text';
++import { seguirMicro, seguirVoz, useNucleo } from './nucleo';
++import { useTtsStore } from './tts';
++
++/** La misma que en `jarvisx voz`. */
++export const INSTRUCCION_VOZ =
++  'El usuario te habla por voz y tu respuesta se leerá en alto: contesta en una o dos frases cortas, sin listas, ' +
++  'tablas, código ni formato.';
++
++export type Fase = 'apagada' | 'conectando' | 'dormido' | 'atento' | 'ocupado' | 'hablando' | 'pausa';
++
++export const TEXTO_FASE: Record<Fase, string> = {
++  apagada: 'Hablar con JARVIS',
++  conectando: 'Abriendo el micrófono…',
++  dormido: 'Di «Jarvis» y lo que quieras',
++  atento: 'Te escucho',
++  ocupado: 'Pensando…',
++  hablando: 'Háblame encima para cortarme',
++  pausa: 'En pausa: entrena FrankyCoach',
++};
++
++export const useConversacion = create<{ fase: Fase; error: string | null }>(() => ({ fase: 'apagada', error: null }));
++export const conversando = () => useConversacion.getState().fase !== 'apagada';
++
++// ── Frases ───────────────────────────────────────────────────────────────────
++
++/** Frases completas de un texto que aún está llegando, y lo que queda a medias. */
++export function partirFrases(texto: string): { frases: string[]; resto: string } {
++  const frases: string[] = [];
++  let resto = texto;
++  for (;;) {
++    const m = /(?<=[.!?…])\s+|\n+/.exec(resto);
++    if (!m) break;
++    const frase = resto.slice(0, m.index).trim();
++    const siguiente = resto.slice(m.index + m[0].length);
++    if (frase.length < 12 && !siguiente.trim()) break; // «Sí.»: espera a ver si sigue
++    if (frase) frases.push(frase);
++    resto = siguiente;
++  }
++  return { frases, resto };
++}
++
++/** Lee en alto frase a frase, en orden, mientras la respuesta sigue llegando. */
++export class Locutor {
++  private cola: Array<{ texto: string; audio: Promise<Blob> }> = [];
++  private leido = 0;
++  private cerrado = false;
++  private sonando: HTMLAudioElement | null = null;
++  private cortar = new AbortController();
++  private acabar: () => void = () => undefined;
++  private enMarcha = false;
++  /** Cuando ha sonado todo, o se ha callado. */
++  readonly fin: Promise<void>;
++
++  constructor(private alHablar: () => void = () => undefined) {
++    this.fin = new Promise((r) => { this.acabar = r; });
++  }
++
++  /** `texto` es toda la respuesta hasta ahora; solo se leen las frases nuevas. */
++  seguir(texto: string, completo = false): void {
++    if (this.cerrado) return;
++    const limpio = stripThinkTags(texto);
++    const { frases, resto } = partirFrases(limpio.slice(this.leido));
++    if (completo && resto.trim()) frases.push(resto.trim());
++    this.leido = completo ? limpio.length : limpio.length - resto.length;
++    for (const f of frases) this.encolar(f);
++    if (completo) {
++      this.cerrado = true;
++      if (!this.enMarcha) this.acabar();
++    }
++  }
++
++  /** Dice algo suelto sin cerrar la respuesta en curso. */
++  encolar(frase: string): void {
++    const texto = toSpeakableText(frase);
++    if (!texto || this.cortar.signal.aborted) return;
++    const audio = synthesizeSpeech(texto, { signal: this.cortar.signal });
++    audio.catch(() => undefined); // el fallo se mira al llegarle el turno
++    this.cola.push({ texto, audio });
++    if (!this.enMarcha) void this.reproducir();
++  }
++
++  callar(): void {
++    this.cerrado = true;
++    this.cola = [];
++    this.cortar.abort();
++    this.sonando?.pause();
++    this.sonando?.dispatchEvent(new Event('callado'));
++    this.acabar();
++  }
++
++  private async reproducir(): Promise<void> {
++    this.enMarcha = true;
++    for (let f = this.cola.shift(); f; f = this.cola.shift()) {
++      let url = '';
++      try {
++        const blob = await f.audio;
++        if (this.cortar.signal.aborted) break;
++        url = URL.createObjectURL(blob);
++        const el = new Audio(url);
++        this.sonando = el;
++        void seguirVoz(el, blob);
++        const hecho = new Promise<void>((r) => {
++          for (const e of ['ended', 'error', 'callado']) el.addEventListener(e, () => r(), { once: true });
++        });
++        await el.play();
++        this.alHablar();
++        await hecho;
++      } catch {
++        if (this.cortar.signal.aborted) break; // callado a propósito
++        useConversacion.setState({ error: 'No se ha podido leer en alto la respuesta' });
++      } finally {
++        if (url) URL.revokeObjectURL(url);
++        this.sonando = null;
++        void seguirVoz(null);
++      }
++    }
++    this.enMarcha = false;
++    if (this.cerrado) this.acabar();
++  }
++}
++
++// ── Conversación ─────────────────────────────────────────────────────────────
++
++export interface Interlocutor {
++  /** Manda la orden al chat. La respuesta se va pasando al locutor; la promesa acaba con ella. */
++  preguntar: (texto: string, locutor: Locutor) => Promise<void>;
++  /** Para la respuesta que se esté escribiendo. */
++  parar: () => void;
++}
++
++let ws: WebSocket | null = null;
++let flujo: MediaStream | null = null;
++let contexto: AudioContext | null = null;
++let soltarPermisos: (() => void) | null = null;
++let locutor: Locutor | null = null;
++let turno: Promise<void> = Promise.resolve();
++let numero = 0; // solo el último turno devuelve la palabra
++
++function poner(fase: Fase): void {
++  useConversacion.setState({ fase });
++  // El núcleo late con el micrófono solo cuando de verdad te atiende sin decir su nombre.
++  useNucleo.setState({ escucha: fase === 'atento' ? 'recording' : 'idle' });
++}
++
++function contar(estado: 'libre' | 'ocupado' | 'hablando', atento = false): void {
++  if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ estado, atento }));
++}
++
++/** Un turno: `hacer` llena al locutor; al callarse este, vuelve a escuchar. */
++function tomarTurno(hacer: (l: Locutor) => Promise<void>, seguirAtento: boolean): void {
++  const mio = ++numero;
++  locutor?.callar();
++  const anterior = turno;
++  const l = new Locutor(() => {
++    if (mio !== numero) return;
++    poner('hablando');
++    contar('hablando');
++  });
++  locutor = l;
++  poner('ocupado');
++  contar('ocupado');
++  turno = (async () => {
++    await anterior;
++    if (mio !== numero) return;
++    try {
++      await hacer(l);
++    } catch {
++      l.encolar('No he podido responder.');
++    }
++    l.seguir('', true);
++    await l.fin;
++    if (mio !== numero || !conversando()) return;
++    contar('libre', seguirAtento);
++    poner(seguirAtento ? 'atento' : 'dormido');
++  })();
++}
++
++const decir = (frase: string, seguirAtento: boolean) =>
++  tomarTurno(async (l) => l.encolar(frase), seguirAtento);
++
++function recibir(m: Record<string, unknown>, con: Interlocutor): void {
++  const { fase } = useConversacion.getState();
++  if (m.tipo === 'listo') poner('dormido');
++  else if (m.tipo === 'atento') {
++    if (fase === 'dormido' || fase === 'atento') poner(m.activo ? 'atento' : 'dormido');
++  } else if (m.tipo === 'interrumpe') {
++    numero += 1;
++    locutor?.callar();
++    con.parar();
++    poner('atento');
++  } else if (m.tipo === 'pausa') {
++    if (m.motivo) {
++      numero += 1;
++      locutor?.callar();
++      poner('pausa');
++    } else if (fase === 'pausa') {
++      contar('libre');
++      poner('dormido');
++    }
++  } else if (m.tipo === 'error') {
++    useConversacion.setState({ error: String(m.texto) });
++  } else if (m.tipo === 'frase') {
++    con.parar(); // «Jarvis, para» o una orden nueva mientras respondía
++    if (m.accion === 'llamada') decir('Dime.', true);
++    else if (m.accion === 'despedida') decir('Hasta luego.', false);
++    else tomarTurno((l) => con.preguntar(String(m.texto), l), true);
++  }
++}
++
++/** Callarse y volver a escuchar, sin cerrar el micrófono (botón de parar). */
++export function callarse(): void {
++  const { fase } = useConversacion.getState();
++  if (fase !== 'ocupado' && fase !== 'hablando') return;
++  numero += 1;
++  locutor?.callar();
++  contar('libre', true);
++  poner('atento');
++}
++
++export function apagar(error: string | null = null): void {
++  numero += 1;
++  locutor?.callar();
++  locutor = null;
++  const viejo = ws;
++  ws = null; // antes de cerrar: su aviso de cierre ya no cuenta
++  viejo?.close();
++  flujo?.getTracks().forEach((t) => t.stop());
++  flujo = null;
++  void contexto?.close().catch(() => undefined);
++  contexto = null;
++  soltarPermisos?.();
++  soltarPermisos = null;
++  if (conversando()) {
++    seguirMicro(null);
++    poner('apagada');
++  }
++  if (error) useConversacion.setState({ error });
++}
++
++export async function encender(con: Interlocutor): Promise<void> {
++  if (conversando()) return;
++  useConversacion.setState({ fase: 'conectando', error: null });
++  useTtsStore.getState().stop();
++  if (!navigator.mediaDevices?.getUserMedia) {
++    return apagar('El micrófono solo funciona en este PC (localhost) o por una dirección segura (https)');
++  }
++  try {
++    const f = await navigator.mediaDevices.getUserMedia({
++      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
++    });
++    if (!conversando()) return f.getTracks().forEach((t) => t.stop()); // apagado mientras pedía permiso
++    flujo = f;
++  } catch {
++    return apagar('No hay permiso para usar el micrófono, o no hay ninguno conectado');
++  }
++  try {
++    const c = new AudioContext({ sampleRate: 16_000 });
++    contexto = c;
++    await c.audioWorklet.addModule('/micro.js');
++    if (contexto !== c || !flujo) return;
++    const nodo = new AudioWorkletNode(c, 'micro', { numberOfOutputs: 0, channelCount: 1, channelCountMode: 'explicit' });
++    const base = new URL(getBase() || '/', window.location.href);
++    const w = new WebSocket(`${base.protocol === 'https:' ? 'wss' : 'ws'}://${base.host}/v1/jarvis/voz`);
++    ws = w;
++    w.onmessage = (e) => {
++      if (ws === w) recibir(JSON.parse(String(e.data)), con);
++    };
++    w.onclose = () => {
++      if (ws === w) apagar(useConversacion.getState().error ?? 'Se ha cortado la conexión con JARVIS');
++    };
++    nodo.port.onmessage = (e: MessageEvent<ArrayBuffer>) => {
++      if (w.readyState === WebSocket.OPEN) w.send(e.data);
++    };
++    flujo.getAudioTracks()[0].onended = () => apagar('Se ha desconectado el micrófono');
++    c.createMediaStreamSource(flujo).connect(nodo);
++    seguirMicro(flujo);
++    let antes = useNucleo.getState().permiso;
++    soltarPermisos = useNucleo.subscribe(({ permiso }) => {
++      if (permiso && !antes) locutor?.encolar('Necesito tu permiso. Lo tienes en la pantalla.');
++      antes = permiso;
++    });
++  } catch {
++    apagar('Este navegador no puede mantener el micrófono abierto. Prueba con Edge o Chrome');
++  }
++}
 diff --git a/frontend/src/lib/jarvis.ts b/frontend/src/lib/jarvis.ts
 new file mode 100644
 index 0000000..6212cd3
@@ -4021,6 +4670,32 @@ index 0000000..6212cd3
 +  const d = Math.floor(h / 24);
 +  return d > 0 ? `${d} d ${h % 24} h` : `${h} h ${Math.floor((segundos % 3600) / 60)} min`;
 +}
+diff --git a/frontend/src/lib/message-text.test.ts b/frontend/src/lib/message-text.test.ts
+index 553d473..59fe1f3 100644
+--- a/frontend/src/lib/message-text.test.ts
++++ b/frontend/src/lib/message-text.test.ts
+@@ -21,7 +21,7 @@ describe('toSpeakableText', () => {
+ 
+   it('replaces code blocks and removes emoji and think tags', () => {
+     const out = toSpeakableText('<think>hmm</think>Done 😀\n```py\nprint(1)\n```');
+-    expect(out).toContain('code block omitted');
++    expect(out).toContain('el código está en la pantalla');
+     expect(out).not.toMatch(/print|😀|think|hmm/);
+   });
+ 
+diff --git a/frontend/src/lib/message-text.ts b/frontend/src/lib/message-text.ts
+index 061ea4e..b548154 100644
+--- a/frontend/src/lib/message-text.ts
++++ b/frontend/src/lib/message-text.ts
+@@ -14,7 +14,7 @@ export function stripThinkTags(text: string): string {
+  */
+ export function toSpeakableText(text: string): string {
+   let t = stripThinkTags(text);
+-  t = t.replace(/```[\s\S]*?```/g, ' (code block omitted). ');
++  t = t.replace(/```[\s\S]*?```/g, ' (el código está en la pantalla). ');
+   t = t.replace(/`([^`]*)`/g, '$1');
+   t = t.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1');
+   t = t.replace(/https?:\/\/\S+/g, '');
 diff --git a/frontend/src/lib/nube.test.ts b/frontend/src/lib/nube.test.ts
 new file mode 100644
 index 0000000..d039193
@@ -4209,7 +4884,7 @@ index 0000000..9b7c4a9
 +});
 diff --git a/frontend/src/lib/nucleo.ts b/frontend/src/lib/nucleo.ts
 new file mode 100644
-index 0000000..b5ff042
+index 0000000..5c2de65
 --- /dev/null
 +++ b/frontend/src/lib/nucleo.ts
 @@ -0,0 +1,102 @@
@@ -4306,13 +4981,13 @@ index 0000000..b5ff042
 +}
 +
 +export function nivel(): number {
++  if (voz && !voz.audio.paused) return voz.envolvente[Math.floor(voz.audio.currentTime / PASO_S)] ?? 0;
 +  if (micro) {
 +    micro.analizador.getByteTimeDomainData(micro.muestras);
 +    let suma = 0;
 +    for (const m of micro.muestras) suma += ((m - 128) / 128) ** 2;
 +    return Math.min(1, Math.sqrt(suma / micro.muestras.length) * 5);
 +  }
-+  if (voz && !voz.audio.paused) return voz.envolvente[Math.floor(voz.audio.currentTime / PASO_S)] ?? 0;
 +  return 0;
 +}
 diff --git a/frontend/src/lib/rehype-citations.ts b/frontend/src/lib/rehype-citations.ts
@@ -4329,7 +5004,7 @@ index 18332d1..5d86700 100644
      children: [{ type: 'text', value: String(n) }],
    };
 diff --git a/frontend/src/lib/sse.ts b/frontend/src/lib/sse.ts
-index c185c3c..7cc8e91 100644
+index c185c3c..0692e03 100644
 --- a/frontend/src/lib/sse.ts
 +++ b/frontend/src/lib/sse.ts
 @@ -1,5 +1,6 @@
@@ -4339,7 +5014,16 @@ index c185c3c..7cc8e91 100644
  import { timeZoneHeaders } from './timezone';
  
  export interface ChatRequest {
-@@ -15,7 +16,7 @@ export async function* streamChat(
+@@ -8,6 +9,8 @@ export interface ChatRequest {
+   stream: true;
+   temperature?: number;
+   max_tokens?: number;
++  /** Solo Gemini: la respuesta se va a leer en alto. */
++  voz?: boolean;
+ }
+ 
+ export async function* streamChat(
+@@ -15,7 +18,7 @@ export async function* streamChat(
    signal?: AbortSignal,
  ): AsyncGenerator<SSEEvent> {
    const base = getBase();
@@ -4348,7 +5032,7 @@ index c185c3c..7cc8e91 100644
      method: 'POST',
      headers: authHeaders({ 'Content-Type': 'application/json', ...timeZoneHeaders() }),
      body: JSON.stringify(request),
-@@ -23,7 +24,8 @@ export async function* streamChat(
+@@ -23,7 +26,8 @@ export async function* streamChat(
    });
  
    if (!response.ok) {
@@ -4358,7 +5042,7 @@ index c185c3c..7cc8e91 100644
    }
  
    const reader = response.body!.getReader();
-@@ -75,7 +77,7 @@ export async function* streamResearch(
+@@ -75,7 +79,7 @@ export async function* streamResearch(
    });
  
    if (!response.ok) {

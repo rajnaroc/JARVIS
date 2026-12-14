@@ -4,7 +4,11 @@
 
 ## 1. Uso
 
-Con el servidor en marcha (`jarvisx serve`), en otra ventana:
+**En la ventana de JARVIS** (14-dic-2026): botón «Hablar con JARVIS», encima de donde se escribe. Se enciende siempre a
+mano y se apaga al volver a pulsarlo, al salir del chat o al cerrar la ventana. Lo que dices y lo que contesta queda en
+la conversación abierta, la respuesta se lee frase a frase mientras llega y el núcleo se mueve con las dos voces.
+
+**Sin ventana**, con el servidor en marcha (`jarvisx serve`), desde una terminal:
 
 ```powershell
 & "C:\Users\Usuario\Desktop\Proyectos\JARVIS\OpenJarvis\.venv\Scripts\jarvisx.exe" voz
@@ -14,12 +18,14 @@ Con el servidor en marcha (`jarvisx serve`), en otra ventana:
   4 primeras palabras. «Jarvis» a secas: contesta «Dime» y espera.
 - **Seguir hablando:** durante 12 s tras cada respuesta no hace falta repetir el nombre.
 - **Interrumpir:** habla encima y se calla.
-- **Terminar:** «eso es todo», «hasta luego», «para»… o Ctrl+C para cerrar el micrófono.
+- **Terminar:** «eso es todo», «hasta luego», «para»… o Ctrl+C en la terminal para cerrar el micrófono.
 - **Permisos:** los avisa en voz alta, pero se aprueban en la web. Por voz no se puede aprobar nada.
 
 Mientras entrena FrankyCoach, la voz se pausa igual que el resto y no transcribe nada.
 
-En la web: micrófono para dictar y botón para escuchar cada respuesta. Se activan en Ajustes, Voz («Leer siempre»
+Con Gemini elegido, lo que digas sale hacia Google como texto, igual que si lo escribes. El audio no sale del PC.
+
+En la web también: micrófono para dictar y botón para escuchar cada respuesta. Se activan en Ajustes, Voz («Leer siempre»
 las lee solas). En un navegador que ya se había usado antes hay que activarlos a mano la primera vez.
 
 ## 2. Ajustes (`config\jarvis.toml`, sección `[voz]`)
@@ -28,7 +34,7 @@ las lee solas). En un navegador que ya se había usado antes hay que activarlos 
 |---|---|
 | `microfono`, `altavoz` | Parte del nombre. Vacío: el de Windows. Lista: `jarvisx voz --dispositivos` |
 | `conversacion_s` | Segundos para seguir sin decir su nombre (12) |
-| `interrumpir` | `true` con cascos. Con altavoces, `false`: si no, se oye a sí mismo y se corta |
+| `interrumpir` | `true` con cascos. Con altavoces, `false` si se oye a sí mismo y se corta. En la ventana el navegador quita el eco |
 
 ## 3. Piezas
 
@@ -46,7 +52,10 @@ desinstaló. El coste: se transcribe toda frase que oiga el micrófono; si no ib
 mostrarla ni mandarla al modelo.
 
 Código: `jarvis_ext/piper.py` (motor registrado en OpenJarvis, idioma por defecto de Whisper) y `jarvis_ext/voz.py`
-(cliente). Usan las rutas oficiales `/v1/speech/*`. El servidor con las voces cargadas ocupa ~0,7 GB de RAM.
+(cliente de terminal). La ventana manda el micrófono por el WebSocket `/v1/jarvis/voz` (`jarvis_ext/voz_web.py`), que
+usa los mismos detectores y decide qué frases iban con JARVIS; lo demás se descarta en el servidor. Pasa por la misma
+puerta que el resto: ni otra página ni un dispositivo sin vincular pueden abrirlo. La parte de la web está en
+`frontend/src/lib/conversacion.ts` y `public/micro.js` (parche 0002). Usan las rutas oficiales `/v1/speech/*`. El servidor con las voces cargadas ocupa ~0,7 GB de RAM.
 
 ## 4. Instalar en una copia nueva
 
@@ -64,9 +73,10 @@ En `~/.openjarvis/voz` van `es_ES-davefx-medium.onnx` y `es_ES-davefx-medium.onn
 
 | Prueba | Resultado |
 |---|---|
-| `pytest` en `jarvis_ext` | 118 pasan |
-| `vitest` en la web | 165 pasan |
+| `pytest` en `jarvis_ext` | 378 pasan |
+| `vitest` en la web | 202 pasan |
 | `scripts/prueba_voz.py`: servidor y modelo reales, Piper hace de usuario | 5 pasadas: 5, 3, 5, 5 y 5 de 5 |
+| `scripts/prueba_voz_web.py`: lo mismo en la ventana, con Edge | 3 pasadas: 8, 7 y 6 de 8 |
 | Transcribir una grabación en el formato del navegador (webm/opus) | Bien |
 | Botón de leer en voz alta en la web | Suena entera |
 
@@ -74,12 +84,18 @@ En la pasada de 3 de 5, Whisper oyó «noce por doce» en vez de «doce por doce
 
 Tiempos: empieza a contestar 6–9 s después de que acabes (25 s si hay que cargar el modelo) y se calla en 0,8 s.
 
+En la ventana, micrófono, activación, interrupción, despedida y apagado salieron bien las 3 veces. Fallaron respuestas:
+otro «noce por doce» (con la cuenta siguiente mal por arrastre) y una vez en que el modelo no siguió el hilo de «¿y si
+le sumas seis?». Empieza a contestar en 5–9 s (29 s cargando el modelo).
+
 De paso se arregló un fallo de la web con dos pestañas: si en una se borraba la conversación abierta en la otra,
 lo que se escribía en esta se perdía.
 
 ## 6. Límites conocidos
 
 - **Sin probar con una persona**: todas las pruebas son con voz sintética. Falta micrófono real, acento y ruido.
+- **El eco con altavoces reales, sin probar.** Si se corta a sí mismo: cascos, o `interrumpir = false`.
+- En el móvil por Tailscale (http) el navegador no da el micrófono: haría falta https.
 - Whisper `small` a veces entiende mal una palabra. `medium` acertaría más, pero ocupa el triple y tardaría más.
 - Con la tele o gente hablando cerca gasta CPU transcribiendo, y durante los 12 s de conversación puede darse por
   aludido.
