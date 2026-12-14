@@ -162,3 +162,24 @@ def test_lista_de_modelos(programa, tmp_path, monkeypatch):
     monkeypatch.setattr(fl, "catalogo", cerrado)
     e = app(tmp_path, proveedores=["*"]).get("/v1/jarvis/freellmapi").json()
     assert e["lista"] and "abierto" in e["aviso"]
+
+
+@pytest.mark.parametrize(("cfg", "clave", "abierto", "abre"), [
+    ({}, "k", False, True), ({}, "k", True, False), ({}, None, False, False),
+    ({"activa": False}, "k", False, False), ({"abrir_con_jarvis": False}, "k", False, False)])
+def test_abre_el_programa_solo_si_hace_falta(monkeypatch, cfg, clave, abierto, abre):
+    abiertos: list[str] = []
+    monkeypatch.setattr(fl, "leer_clave", lambda nombre: clave)
+    monkeypatch.setattr(fl, "en_marcha", lambda: abierto)
+    monkeypatch.setattr(fl.os, "startfile", abiertos.append)
+    c = jconfig.FreeLLMAPIConfig(**{"activa": True, "abrir_con_jarvis": True, **cfg})
+    assert fl.abrir_programa(c) is abre and abiertos == ([fl.PROGRAMA] if abre else [])
+
+
+def test_sin_instalar_no_impide_abrir_jarvis(monkeypatch):
+    def falla(_: str) -> None:
+        raise OSError("no existe")
+    monkeypatch.setattr(fl, "leer_clave", lambda nombre: "k")
+    monkeypatch.setattr(fl, "en_marcha", lambda: False)
+    monkeypatch.setattr(fl.os, "startfile", falla)
+    assert fl.abrir_programa(jconfig.FreeLLMAPIConfig(activa=True, abrir_con_jarvis=True)) is False

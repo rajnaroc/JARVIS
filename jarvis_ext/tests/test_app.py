@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from jarvis_ext import app
+from jarvis_ext import app, freellmapi
 
 
 @pytest.fixture
@@ -55,6 +55,7 @@ def falso(monkeypatch, tmp_path):
     monkeypatch.setattr(app, "esperar_servidor", lambda p: hecho.append("espera"))
     monkeypatch.setattr(app, "esperar_cierre", lambda p: hecho.append("cierre"))
     monkeypatch.setattr(app, "parar", lambda p: hecho.append("para"))
+    monkeypatch.setattr(freellmapi, "abrir_programa", lambda cfg: hecho.append("freellmapi"))
     monkeypatch.setattr(app.subprocess, "run", lambda *a, **k: hecho.append("ventana"))
     return hecho
 
@@ -62,13 +63,13 @@ def falso(monkeypatch, tmp_path):
 def test_arranca_y_para_lo_suyo(falso, monkeypatch) -> None:
     monkeypatch.setattr(app, "estado_servidor", lambda: "parado")
     app.abrir()
-    assert falso == ["arranca", "espera", "ventana", "cierre", "para"]
+    assert falso == ["freellmapi", "arranca", "espera", "ventana", "cierre", "para"]
 
 
 def test_no_para_un_servidor_que_ya_estaba(falso, monkeypatch) -> None:
     monkeypatch.setattr(app, "estado_servidor", lambda: "jarvis")
     app.abrir()
-    assert falso == ["ventana"]
+    assert falso == ["freellmapi", "ventana"]
 
 
 def test_no_abre_un_servidor_sin_permisos(falso, monkeypatch) -> None:
@@ -87,7 +88,7 @@ def test_si_no_arranca_lo_para_y_no_abre(falso, monkeypatch) -> None:
     monkeypatch.setattr(app, "esperar_servidor", falla)
     with pytest.raises(app.ErrorApp):
         app.abrir()
-    assert falso == ["arranca", "para"]
+    assert falso == ["freellmapi", "arranca", "para"]
 
 
 def test_parar_acaba_con_el_proceso() -> None:

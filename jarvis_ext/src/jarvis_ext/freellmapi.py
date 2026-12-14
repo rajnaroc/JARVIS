@@ -22,7 +22,10 @@ from __future__ import annotations
 import datetime as dt
 import getpass
 import json
+import logging
+import os
 import re
+import socket
 import sys
 from pathlib import Path
 from typing import Any
@@ -33,6 +36,10 @@ from jarvis_ext.config import FreeLLMAPIConfig
 from jarvis_ext.nube import (ESPERA_S, MIN_TOKENS, POR_VOZ, Contador, ErrorNube, Peticion, borrar_clave, guardar_clave,
                              leer_clave, repetir)
 
+log = logging.getLogger(__name__)
+
+# La aplicación de la Microsoft Store, firmada.
+PROGRAMA = r"shell:AppsFolder\TashAhmed.FreeLLMAPI_6nczed04ys4da!FreeLLMAPI"
 # Fija a propósito: la clave y la conversación solo se entregan al programa de este PC.
 API = "http://127.0.0.1:31415/v1"
 PERFIL = "auto:jarvis"
@@ -52,6 +59,27 @@ INSTRUCCIONES = (
 
 def _cliente() -> httpx.AsyncClient:
     return httpx.AsyncClient(timeout=httpx.Timeout(ESPERA_S, connect=5), trust_env=False)
+
+
+# ── Programa ─────────────────────────────────────────────────────────────────
+
+
+def en_marcha() -> bool:
+    with socket.socket() as s:
+        s.settimeout(1)
+        return s.connect_ex(("127.0.0.1", 31415)) == 0
+
+
+def abrir_programa(cfg: FreeLLMAPIConfig) -> bool:
+    """Abre FreeLLMAPI si se usa y está cerrado. No espera, y si falla JARVIS se abre igual. No se cierra con JARVIS."""
+    try:
+        if not (cfg.activa and cfg.abrir_con_jarvis) or leer_clave(CREDENCIAL) is None or en_marcha():
+            return False
+        os.startfile(PROGRAMA)
+        return True
+    except OSError as exc:
+        log.warning("no se ha podido abrir FreeLLMAPI: %s", exc)
+        return False
 
 
 # ── Bloqueo ──────────────────────────────────────────────────────────────────

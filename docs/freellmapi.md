@@ -22,7 +22,9 @@ aparte, con las reglas de Gemini (`docs/nube.md`): solo la conversación y solo 
    OpenJarvis\.venv\Scripts\jarvisx freellmapi clave
    ```
 
-6. En JARVIS: Ctrl+K, «En la nube», FreeLLMAPI.
+6. Con `abrir_con_jarvis = true`, al abrir la ventana de JARVIS se abre también FreeLLMAPI si está cerrado. Al cerrar
+   JARVIS se queda abierto: se cierra desde su icono, junto al reloj.
+7. En JARVIS: Ctrl+K, «En la nube», FreeLLMAPI.
 
 ## 2. A quién llegan tus mensajes
 

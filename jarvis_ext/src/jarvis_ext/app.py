@@ -110,7 +110,7 @@ def esperar_cierre(perfil: Path, margen_s: float = 4.0) -> None:
 
 
 def abrir() -> None:
-    from jarvis_ext import config, copias
+    from jarvis_ext import config, copias, freellmapi
 
     edge = buscar_edge()
     servidor = None
@@ -118,10 +118,12 @@ def abrir() -> None:
     if estado == "otro":
         raise ErrorApp("El puerto 8000 lo está usando otro programa. Si es un `jarvis serve`, páralo: "
                        "ese no pasa por los permisos de JARVIS.")
+    cfg = config.cargar()
+    freellmapi.abrir_programa(cfg.freellmapi)
     try:
         if estado == "parado":
             # Con todo cerrado, las conversaciones de la ventana se copian enteras.
-            copias.si_toca(config.cargar().copias)
+            copias.si_toca(cfg.copias)
             servidor = arrancar_servidor()
             esperar_servidor(servidor)
         perfil = carpeta() / "ventana"

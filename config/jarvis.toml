@@ -74,3 +74,5 @@ activa = true
 # solo usa el perfil «jarvis» de su panel y, si contesta otra empresa, se bloquea.
 proveedores = ["*"]
 max_dia = 200
+# Abrir FreeLLMAPI al abrir la ventana de JARVIS (ocupa unos 450 MB de RAM y se queda abierto al cerrarla).
+abrir_con_jarvis = true
