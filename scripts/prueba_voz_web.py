@@ -1,5 +1,6 @@
 """Prueba real de la conversación en la ventana, sin micrófono: Edge (invisible y sin sonido) abre la web y Piper hace
-de usuario. Necesita el servidor en marcha (`jarvisx serve`); JARVIS_PUERTO si no es el 8000.
+de usuario. Necesita el servidor en marcha (`jarvisx serve`); JARVIS_PUERTO si no es el 8000. Con
+JARVIS_MODELO="FreeLLMAPI (automático)" contesta ese modelo de la nube: las frases de la prueba salen del PC.
 
     python scripts/prueba_voz_web.py
 
@@ -88,6 +89,13 @@ async def probar(p: Pagina) -> int:
         if await p.js("!!window.__boton && !!__boton()"):
             break
         await asyncio.sleep(0.5)
+    if modelo := os.environ.get("JARVIS_MODELO"):
+        await p.js("""(async () => {
+          const boton = (f) => [...document.querySelectorAll('button')].find(f), esperar = () => new Promise((r) => setTimeout(r, 1500));
+          boton((b) => b.textContent.includes('Ctrl+K')).click(); await esperar();
+          boton((b) => b.textContent.startsWith('En la nube')).click(); await esperar();
+          boton((b) => b.ariaLabel === 'Usar ' + MODELO).click(); await esperar();
+        })()""".replace("MODELO", json.dumps(modelo)))
     await p.js("__boton().click()")
     resultado("abre el micrófono", await p.esperar("v.fase.startsWith('Di «Jarvis»')", 30) is not None, str(await p.js("__ver().fase")))
 
@@ -98,13 +106,13 @@ async def probar(p: Pagina) -> int:
     await p.js("__decir('Jarvis, ¿cuánto es doce por doce?')")
     t = await p.esperar("v.modo === 'hablando'", 120)
     texto = " | ".join(await p.js("__ver().mensajes"))
-    resultado("contesta en voz alta", t is not None and "144" in texto, f"{t and round(t, 1)} s  {texto}")
+    resultado("contesta en voz alta", t is not None and ("144" in texto or "cuarenta y cuatro" in texto.lower()), f"{t and round(t, 1)} s  {texto}")
     resultado("se queda escuchando", await p.esperar("v.fase === 'Te escucho' && v.modo === 'escuchando'", 40) is not None)
 
     await p.js("__decir('¿Y si le sumas seis?')")
     t = await p.esperar("v.modo === 'hablando'", 90)
     texto = (await p.js("__ver().mensajes"))[-1]
-    resultado("sigue sin repetir el nombre", t is not None and ("150" in texto), f"{t and round(t, 1)} s  {texto}")
+    resultado("sigue sin repetir el nombre", t is not None and ("150" in texto or "ciento cincuenta" in texto.lower()), f"{t and round(t, 1)} s  {texto}")
     await p.esperar("v.fase === 'Te escucho'", 40)
 
     await p.js("__decir('Cuéntame la historia de Roma en ocho frases largas.')")

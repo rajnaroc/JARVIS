@@ -40,7 +40,7 @@ las lee solas). En un navegador que ya se había usado antes hay que activarlos 
 
 | Pieza | Qué se usa | Por qué |
 |---|---|---|
-| Escuchar | faster-whisper `small`, int8 | Ya venía con OpenJarvis. ~2 s por frase |
+| Escuchar | faster-whisper `small`, int8, 6 hilos | Ya venía con OpenJarvis. ~1,7 s por frase |
 | Hablar | Piper, voz `es_ES-davefx-medium` (CC0) | ~0,2 s por frase, 63 MB. Kokoro, el de OpenJarvis, pedía 51 paquetes y cambiar 3 instalados |
 | Saber cuándo hablas | Silero VAD | Viene con faster-whisper |
 | Activación | La propia transcripción | Ver abajo |
@@ -96,7 +96,7 @@ lo que se escribía en esta se perdía.
 - **Sin probar con una persona**: todas las pruebas son con voz sintética. Falta micrófono real, acento y ruido.
 - **El eco con altavoces reales, sin probar.** Si se corta a sí mismo: cascos, o `interrumpir = false`.
 - En el móvil por Tailscale (http) el navegador no da el micrófono: haría falta https.
-- Whisper `small` a veces entiende mal una palabra. `medium` acertaría más, pero ocupa el triple y tardaría más.
+- Whisper `small` a veces entiende mal una palabra. `turbo` acierta más, pero en la CPU es demasiado lento (apartado 7).
 - Con la tele o gente hablando cerca gasta CPU transcribiendo, y durante los 12 s de conversación puede darse por
   aludido.
 - Piper tiene licencia GPL-3.0: para uso propio no afecta; habría que tenerlo en cuenta si se distribuye JARVIS.
@@ -104,3 +104,27 @@ lo que se escribía en esta se perdía.
 ## 7. Roadmap
 
 Al día en `docs/fase10-version-definitiva.md`, §5.
+
+## 7. Qué hace que conteste antes (14-dic-2026)
+
+**Whisper.** `scripts/comparar_whisper.py`: 12 frases, limpias y con ruido, en la CPU (182 palabras).
+
+| Modelo | Segundos por frase | Memoria | Palabras mal |
+|---|---|---|---|
+| `small`, 4 hilos (antes) | 1,9–2,2 | 320 MB | 17–19 |
+| **`small`, 6 hilos (ahora)** | 1,7 | 320 MB | 12–17 |
+| `turbo` (large-v3-turbo) | 7,9 | 876 MB | 12 |
+| `turbo`, versión rápida (beam 1, 8 hilos) | 6,6 | 881 MB | 19 |
+
+«Turbo» es rápido comparado con el Whisper grande, no con `small`. En la gráfica iría bien, pero la ocupa el modelo
+local. Se probó y se borró. Las diferencias de aciertos entre hilos son azar de la prueba.
+
+**Quién piensa la respuesta** pesa más. Desde que acabas de hablar hasta que empieza a contestar, con
+`scripts/prueba_voz_web.py`:
+
+| Modelo | Primera respuesta | Siguiente |
+|---|---|---|
+| Local (`qwen3.5:9b`) | 9,6 s (26,6 s si hay que cargarlo) | 5,0–6,5 s |
+| FreeLLMAPI (automático) | 3,0–3,5 s | 2,7 s |
+
+A cambio, con la nube el texto de lo que dices sale del PC y JARVIS no puede tocar archivos ni usar la memoria.

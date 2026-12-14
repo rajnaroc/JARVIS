@@ -78,11 +78,18 @@ class PiperTTS(TTSBackend):
                          voice_id=nombre, sample_rate=hz)
 
 
+def hilos_whisper() -> int:
+    import psutil
+
+    return max(4, (psutil.cpu_count(logical=False) or 4) - 2)
+
+
 def instalar() -> None:
     """Registra Piper y hace que Whisper use el idioma de la config (el servidor no se lo pasaba)."""
     import openjarvis.speech  # noqa: F401 - registra los motores de OpenJarvis
     from openjarvis.core.config import load_config
     from openjarvis.core.registry import TTSRegistry
+    from openjarvis.speech import faster_whisper
     from openjarvis.speech.faster_whisper import FasterWhisperBackend
 
     if not TTSRegistry.contains("piper"):
@@ -99,3 +106,6 @@ def instalar() -> None:
 
     transcribe._jarvis = True  # type: ignore[attr-defined]
     FasterWhisperBackend.transcribe = transcribe
+    # Sin decírselo usa 4. Con 6 de los 8 núcleos: de 1,9 a 1,7 s por frase (scripts/comparar_whisper.py).
+    if faster_whisper.WhisperModel is not None:
+        faster_whisper.WhisperModel = functools.partial(faster_whisper.WhisperModel, cpu_threads=hilos_whisper())
