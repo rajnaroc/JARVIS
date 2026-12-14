@@ -11,10 +11,9 @@ falta la prueba real.
 
 1. Instala FreeLLMAPI desde la [Microsoft Store](https://apps.microsoft.com/detail/9PBN6G8K2B7F): va firmado y se
    actualiza solo. Evita copias de otros autores.
-2. En su panel (icono junto al reloj, «Open Dashboard»), apartado de claves: añade las de Google, Groq y Mistral, o las
-   que quieras, y **apaga las que vienen activadas sin clave** (Kilo, AI Horde, OVH…). Se usan sin cuenta y no están en
-   tu lista.
-3. Crea un perfil llamado `jarvis` solo con modelos de esas empresas, sin la opción de incluir modelos nuevos.
+2. En su panel (icono junto al reloj, «Open Dashboard»), apartado de claves («Keys»), pega la clave de cada empresa. Las
+   cuentas y las claves las creas tú en la web de cada una.
+3. Las empresas que funcionan sin clave (Kilo, AI Horde, OVH…) vienen ya activadas: apaga ahí las que no quieras.
 4. Deja apagado el acceso desde la red (LAN).
 5. Copia su clave unificada (`freellmapi-…`) y guárdala desde una terminal, en la carpeta de JARVIS:
 
@@ -26,30 +25,31 @@ falta la prueba real.
 
 ## 2. A quién llegan tus mensajes
 
-FreeLLMAPI decide qué empresa contesta, y su lista de modelos no dice con seguridad quién hay detrás. Por eso hay dos
-barreras:
+**Ahora, a cualquier empresa activa en FreeLLMAPI**, también las anónimas (`proveedores = ["*"]`, decidido el
+14-dic-2026). En el selector salen «FreeLLMAPI (automático)» y todos los modelos con clave, uno a uno. Elegir un modelo
+no asegura la empresa: varias pueden ofrecer el mismo. Debajo de cada respuesta pone cuál ha contestado.
+
+Pueden usar lo gratis para entrenar: nada de contraseñas ni datos privados. Lo hablado con Gemini o con el modelo local
+no se le manda, y la dirección es fija (`127.0.0.1:31415`).
+
+**Para limitarlo**, pon una lista, por ejemplo `proveedores = ["google", "groq", "mistral"]`, y crea en su panel un perfil
+llamado `jarvis` solo con modelos de esas empresas, sin la opción de incluir modelos nuevos. Entonces hay dos barreras:
 
 - **Antes:** JARVIS solo pide el perfil `auto:jarvis`. Si no existe, FreeLLMAPI da error en vez de usar cualquiera.
-- **Después:** mira qué empresas han recibido el mensaje, incluidas las que fallaron. Si alguna no está en
-  `[freellmapi] proveedores`, no enseña la respuesta y no manda nada más, ni al reiniciar, hasta que corrijas el perfil
-  y ejecutes `jarvisx freellmapi desbloquear`.
-
-La segunda barrera avisa tarde: **ese primer mensaje ya ha salido**. La que protege es el perfil bien montado.
-
-Además, lo hablado con Gemini o con el modelo local no se le manda, la dirección es fija (`127.0.0.1:31415`) y debajo de
-cada respuesta pone qué empresa y qué modelo han contestado. Las empresas pueden usar lo gratis para entrenar: nada de
-contraseñas ni datos privados.
+- **Después:** si el mensaje ha llegado a otra empresa, no enseña la respuesta y no manda nada más hasta que corrijas el
+  perfil y ejecutes `jarvisx freellmapi desbloquear`. Avisa tarde: ese primer mensaje ya ha salido.
 
 ## 3. Ajustes y código
 
-`config\jarvis.toml`, `[freellmapi]`: `activa`, `proveedores` (nombres cortos de FreeLLMAPI) y `max_dia` (200).
+`config\jarvis.toml`, `[freellmapi]`: `activa`, `proveedores` (nombres cortos de FreeLLMAPI, o `"*"`) y `max_dia` (200).
 Código: `jarvis_ext/freellmapi.py`; en la web, `lib/nube.ts` y `CommandPalette.tsx` (parche 0002).
 
 ## 4. Pruebas
 
 | Prueba | Resultado |
 |---|---|
-| `pytest` en `jarvis_ext` / `vitest` en la web | 398 / 204 pasan |
+| `pytest` en `jarvis_ext` / `vitest` en la web | 401 / 204 pasan |
 | En la web, con un programa de mentira: contesta Groq | Respuesta, y debajo «groq/llama-3.3-70b» |
-| Igual, pero contesta una empresa no permitida | No se enseña, avisa y queda bloqueado |
+| Igual, con 60 modelos: buscar uno, elegirlo y preguntarle | Bien |
+| Con una lista, contesta una empresa no permitida | No se enseña, avisa y queda bloqueado |
 | Con FreeLLMAPI de verdad | **Pendiente** |

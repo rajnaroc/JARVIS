@@ -1,11 +1,15 @@
 """FreeLLMAPI, opcional y aparte: modelos gratis de varias empresas, a través de un programa de este PC.
 
 Mismas reglas que Gemini (nube.py): ruta propia, solo la conversación y solo si lo eliges. Además, hay que saber a qué
-empresa llega cada mensaje, y FreeLLMAPI recién instalado activa él solo proveedores anónimos. Por eso:
+empresa llega cada mensaje, y FreeLLMAPI recién instalado activa él solo proveedores anónimos. Por eso, si
+[freellmapi] proveedores es una lista de empresas:
 
 - Solo se pide el perfil `auto:jarvis`, el que tú montas en su panel. Si no existe, FreeLLMAPI da error; nunca `auto`.
 - Cada respuesta dice qué empresas han recibido el mensaje. Si alguna no está en [freellmapi] proveedores, la respuesta
   no se enseña y no se manda nada más hasta que lo arregles y lo desbloquees.
+
+Con proveedores = ["*"] vale cualquier empresa activa en su panel: sin perfil ni bloqueo, y se puede elegir cada modelo.
+Debajo de cada respuesta sigue poniendo quién ha contestado.
 
     jarvisx freellmapi               estado
     jarvisx freellmapi clave         guarda su clave en el Administrador de credenciales de Windows
@@ -33,6 +37,7 @@ from jarvis_ext.nube import (ESPERA_S, MIN_TOKENS, POR_VOZ, Contador, ErrorNube,
 API = "http://127.0.0.1:31415/v1"
 PERFIL = "auto:jarvis"
 MODELO = "nube/freellmapi"
+TODAS = "*"
 CREDENCIAL = "JARVIS/freellmapi"
 # Respuestas que repite FreeLLMAPI sin volver a preguntar a nadie.
 _REPETIDAS = frozenset({"cache", "idempotency"})
@@ -91,13 +96,39 @@ def empresas_de(r: httpx.Response) -> list[str]:
     return list(dict.fromkeys(_limpio(p.strip().split("/")[0].lower()) or "desconocido" for p in partes))
 
 
+# ── Modelos ──────────────────────────────────────────────────────────────────
+
+
+def catalogo(clave: str, espera_s: float = 20) -> list[dict[str, Any]]:
+    """Lo que ofrece el programa. Sirve para comprobar la clave: no gasta cupo ni manda nada a internet."""
+    try:
+        with httpx.Client(timeout=espera_s, trust_env=False) as c:
+            r = c.get(f"{API}/models", headers={"Authorization": f"Bearer {clave}"})
+    except httpx.HTTPError:
+        raise ErrorNube("FreeLLMAPI no está abierto. Ábrelo desde el menú Inicio.") from None
+    if r.status_code != 200:
+        raise ErrorNube(explicar(r.status_code))
+    return [m for m in r.json().get("data", []) if isinstance(m.get("id"), str)]
+
+
 # ── Conversación ─────────────────────────────────────────────────────────────
 
 
-def cuerpo(p: Peticion) -> dict[str, Any]:
+def modelo_de(pedido: str, todas: bool) -> str | None:
+    """Lo que se le pide a FreeLLMAPI. None: no está permitido.
+
+    Un modelo suelto puede servirlo más de una empresa, así que con una lista de empresas solo vale el perfil.
+    """
+    if pedido == MODELO:
+        return "auto" if todas else PERFIL
+    suelto = pedido.removeprefix(f"{MODELO}/")
+    return suelto if todas and suelto and suelto != pedido else None
+
+
+def cuerpo(p: Peticion, modelo: str) -> dict[str, Any]:
     sistema = INSTRUCCIONES.format(fecha=dt.date.today().strftime("%d-%m-%Y")) + (POR_VOZ if p.voz else "")
     return {
-        "model": PERFIL,
+        "model": modelo,
         "messages": [{"role": "system", "content": sistema}, *(m.model_dump() for m in p.messages)],
         "max_tokens": min(p.max_tokens, MIN_TOKENS),  # muchos modelos gratis no admiten más
         "stream": True,
@@ -105,29 +136,32 @@ def cuerpo(p: Peticion) -> dict[str, Any]:
     }
 
 
-def explicar(codigo: int) -> str:
+def explicar(codigo: int, modelo: str = PERFIL) -> str:
     """El error, en claro. No se enseña el texto de FreeLLMAPI: podría repetir datos de la petición."""
+    if codigo in (400, 404) and modelo != PERFIL:
+        return "FreeLLMAPI no puede usar ese modelo ahora. Elige otro, o mira en su panel si tiene clave y está activo."
     if codigo == 400:
         return ("FreeLLMAPI no ha aceptado la petición. Comprueba en su panel que existe el perfil «jarvis» y que tiene "
                 "modelos activos.")
     if codigo in (401, 403):
         return "FreeLLMAPI no acepta la clave. Cópiala otra vez de su panel y guárdala con: jarvisx freellmapi clave"
     if codigo in (429, 503):
-        return "Se ha agotado el cupo gratis de todos los modelos del perfil «jarvis». Prueba más tarde o usa el modelo local."
+        return "Se ha agotado el cupo gratis por ahora. Prueba otro modelo, espera un rato o usa el modelo local."
     return f"FreeLLMAPI no ha podido responder (error {codigo}). Prueba en un rato o usa el modelo local."
 
 
-async def abrir(p: Peticion, clave: str, permitidas: list[str], bloqueo: Bloqueo) -> tuple[httpx.AsyncClient, httpx.Response]:
+async def abrir(p: Peticion, modelo: str, clave: str, permitidas: list[str],
+                bloqueo: Bloqueo) -> tuple[httpx.AsyncClient, httpx.Response]:
     """Conecta, y mira a quién le ha llegado antes de enseñar nada."""
     cliente = _cliente()
     try:
         r = await cliente.send(cliente.build_request(
-            "POST", f"{API}/chat/completions", json=cuerpo(p), headers={"Authorization": f"Bearer {clave}"}), stream=True)
-        if malas := [e for e in empresas_de(r) if e not in permitidas]:
+            "POST", f"{API}/chat/completions", json=cuerpo(p, modelo), headers={"Authorization": f"Bearer {clave}"}), stream=True)
+        if TODAS not in permitidas and (malas := [e for e in empresas_de(r) if e not in permitidas]):
             bloqueo.poner(malas)
             raise ErrorNube(_aviso(malas))
         if r.status_code != 200:
-            raise ErrorNube(explicar(r.status_code))
+            raise ErrorNube(explicar(r.status_code, modelo))
         return cliente, r
     except httpx.ConnectError:
         await cliente.aclose()
@@ -147,10 +181,24 @@ def anadir_rutas(router: Any, cfg: FreeLLMAPIConfig, contador: Contador, bloqueo
     from fastapi import HTTPException
     from fastapi.responses import StreamingResponse
 
+    todas = TODAS in cfg.proveedores
+
+    def bloqueadas() -> list[str]:
+        return [] if todas else bloqueo.leer()
+
     @router.get("/freellmapi")
     def estado() -> dict[str, Any]:
-        malas = bloqueo.leer()
-        return {"activa": cfg.activa, "lista": cfg.activa and leer_clave(CREDENCIAL) is not None, "modelos": [MODELO],
+        malas, clave = bloqueadas(), leer_clave(CREDENCIAL) if cfg.activa else None
+        sueltos: list[str] = []
+        aviso = None
+        if clave and todas:
+            try:
+                # «execution_status» solo lo llevan los modelos de verdad; sin él van los alias y las mezclas.
+                sueltos = [m["id"] for m in catalogo(clave, 5) if m.get("available") is True and "execution_status" in m]
+            except ErrorNube as exc:
+                aviso = str(exc)
+        return {"activa": cfg.activa, "lista": clave is not None, "aviso": aviso,
+                "modelos": [MODELO, *(f"{MODELO}/{m}" for m in dict.fromkeys(sueltos))],
                 "proveedores": cfg.proveedores, "bloqueo": _aviso(malas) if malas else None,
                 "hoy": contador.hoy(), "max_dia": cfg.max_dia}
 
@@ -158,16 +206,16 @@ def anadir_rutas(router: Any, cfg: FreeLLMAPIConfig, contador: Contador, bloqueo
     async def chat(p: Peticion) -> Any:
         if not cfg.activa:
             raise HTTPException(403, "FreeLLMAPI está desactivado ([freellmapi] activa en jarvis.toml)")
-        if p.model != MODELO:
-            raise HTTPException(400, "Ese modelo no es de FreeLLMAPI")
-        if malas := bloqueo.leer():
+        if (modelo := modelo_de(p.model, todas)) is None:
+            raise HTTPException(400, "Ese modelo no está permitido ([freellmapi] proveedores en jarvis.toml)")
+        if malas := bloqueadas():
             raise HTTPException(409, _aviso(malas))
         clave = leer_clave(CREDENCIAL)
         if clave is None:
             raise HTTPException(409, "Falta la clave de FreeLLMAPI. Guárdala con: jarvisx freellmapi clave")
         try:
             contador.sumar()
-            cliente, r = await abrir(p, clave, cfg.proveedores, bloqueo)
+            cliente, r = await abrir(p, modelo, clave, cfg.proveedores, bloqueo)
         except ErrorNube as exc:
             raise HTTPException(502, str(exc)) from None
         motor = f"FreeLLMAPI: {_limpio(r.headers.get('x-routed-via', ''))}"
@@ -175,18 +223,6 @@ def anadir_rutas(router: Any, cfg: FreeLLMAPIConfig, contador: Contador, bloqueo
 
 
 # ── Consola ──────────────────────────────────────────────────────────────────
-
-
-def hay_perfil(clave: str) -> bool:
-    """Comprueba la clave y si existe el perfil. No gasta cupo ni manda nada a internet."""
-    try:
-        with httpx.Client(timeout=20, trust_env=False) as c:
-            r = c.get(f"{API}/models", headers={"Authorization": f"Bearer {clave}"})
-    except httpx.HTTPError:
-        raise ErrorNube("FreeLLMAPI no está abierto. Ábrelo desde el menú Inicio.") from None
-    if r.status_code != 200:
-        raise ErrorNube(explicar(r.status_code))
-    return any(m.get("id") == PERFIL for m in r.json().get("data", []))
 
 
 def main(cfg: FreeLLMAPIConfig, argv: list[str]) -> None:
@@ -201,12 +237,12 @@ def main(cfg: FreeLLMAPIConfig, argv: list[str]) -> None:
         if not clave:
             raise SystemExit("Sin clave: no se ha cambiado nada")
         try:
-            perfil = hay_perfil(clave)
+            ofrece = {m["id"] for m in catalogo(clave)}
         except ErrorNube as exc:
             raise SystemExit(f"No se ha guardado. {exc}") from None
         guardar_clave(clave, CREDENCIAL)
         print("Clave correcta y guardada en el Administrador de credenciales de Windows.")
-        if not perfil:
+        if TODAS not in cfg.proveedores and PERFIL not in ofrece:
             print("Falta el perfil «jarvis»: créalo en el panel de FreeLLMAPI solo con modelos de:", ", ".join(cfg.proveedores))
     elif orden == "quitar":
         print("Clave borrada de JARVIS" if borrar_clave(CREDENCIAL) else "No había ninguna clave guardada")
@@ -217,8 +253,8 @@ def main(cfg: FreeLLMAPIConfig, argv: list[str]) -> None:
         n = Contador(get_config_dir() / "freellmapi.json", cfg.max_dia).hoy()
         print(f"FreeLLMAPI: {'activado' if cfg.activa else 'desactivado'}; clave "
               f"{'guardada' if leer_clave(CREDENCIAL) else 'sin poner (jarvisx freellmapi clave)'}; hoy {n} de {cfg.max_dia} "
-              f"peticiones; empresas permitidas: {', '.join(cfg.proveedores)}")
-        if malas := bloqueo.leer():
+              f"peticiones; empresas permitidas: {'todas' if TODAS in cfg.proveedores else ', '.join(cfg.proveedores)}")
+        if TODAS not in cfg.proveedores and (malas := bloqueo.leer()):
             print(_aviso(malas))
     else:
         raise SystemExit("uso: jarvisx freellmapi [estado | clave | quitar | desbloquear]")

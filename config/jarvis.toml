@@ -68,8 +68,9 @@ max_dia = 200
 
 [freellmapi]
 # Modelos gratis de varias empresas a través del programa FreeLLMAPI, solo si lo eliges. Mismas reglas que Gemini.
-# Solo usa el perfil «jarvis» de su panel. Clave: `jarvisx freellmapi clave` (nunca la pongas en este archivo).
+# Clave: `jarvisx freellmapi clave` (nunca la pongas en este archivo).
 activa = true
-# Las únicas empresas que pueden recibir tus mensajes. Si contesta otra, se bloquea.
-proveedores = ["google", "groq", "mistral"]
+# "*": cualquier empresa activa en su panel, también las anónimas. Para limitarlo, ["google", "groq", "mistral"]: entonces
+# solo usa el perfil «jarvis» de su panel y, si contesta otra empresa, se bloquea.
+proveedores = ["*"]
 max_dia = 200

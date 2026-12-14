@@ -127,3 +127,38 @@ def test_apagado_sin_clave_y_tope(programa, tmp_path, monkeypatch):
 
 def test_por_defecto_apagado():
     assert jconfig.FreeLLMAPIConfig().activa is False
+
+
+def test_todas_las_empresas(programa, tmp_path):
+    programa.cabeceras = {"x-routed-via": "kilo/algo"}
+    (tmp_path / "b.json").write_text('["kilo"]', encoding="utf-8")  # un bloqueo de antes ya no cuenta
+    c = app(tmp_path, proveedores=["*"])
+    r = c.post(CHAT, json=PIDE)
+    assert r.status_code == 200 and "FreeLLMAPI: kilo/algo" in r.text
+    c.post(CHAT, json={**PIDE, "model": f"{fl.MODELO}/meta/llama-3.3"})
+    assert [json.loads(p.content)["model"] for p in programa.peticiones] == ["auto", "meta/llama-3.3"]
+    programa.codigo = 400
+    assert "ese modelo" in c.post(CHAT, json=PIDE).json()["detail"]
+
+
+def test_con_lista_no_se_eligen_modelos_sueltos(programa, tmp_path):
+    for modelo in (f"{fl.MODELO}/llama", f"{fl.MODELO}/auto"):
+        assert app(tmp_path).post(CHAT, json={**PIDE, "model": modelo}).status_code == 400
+    assert app(tmp_path, proveedores=["*"]).post(CHAT, json={**PIDE, "model": f"{fl.MODELO}/"}).status_code == 400
+    assert not programa.peticiones
+
+
+def test_lista_de_modelos(programa, tmp_path, monkeypatch):
+    listo = {"available": True, "execution_status": "ready"}
+    monkeypatch.setattr(fl, "catalogo", lambda clave, espera: [
+        {"id": "auto", "available": True}, {"id": "claude-sonnet-4-5", "available": True}, {"id": "llama", **listo},
+        {"id": "sin-clave", "available": False, "execution_status": "needsKey"}, {"id": "llama", **listo}])
+    e = app(tmp_path, proveedores=["*"]).get("/v1/jarvis/freellmapi").json()
+    assert e["modelos"] == ["nube/freellmapi", "nube/freellmapi/llama"] and e["aviso"] is None
+    assert app(tmp_path).get("/v1/jarvis/freellmapi").json()["modelos"] == ["nube/freellmapi"]
+
+    def cerrado(clave, espera):
+        raise nube.ErrorNube("no está abierto")
+    monkeypatch.setattr(fl, "catalogo", cerrado)
+    e = app(tmp_path, proveedores=["*"]).get("/v1/jarvis/freellmapi").json()
+    assert e["lista"] and "abierto" in e["aviso"]

@@ -120,7 +120,7 @@ class FreeLLMAPIConfig:
     """Modelos gratis de varias empresas para el chat (ver freellmapi.py). Solo si lo eliges y has guardado su clave."""
 
     activa: bool = False
-    # las únicas empresas que pueden recibir tus mensajes, con el nombre corto que usa FreeLLMAPI
+    # las únicas empresas que pueden recibir tus mensajes, con el nombre corto que usa FreeLLMAPI; "*" son todas
     proveedores: list[str] = field(default_factory=lambda: ["google", "groq", "mistral"])
     max_dia: int = 200
 
