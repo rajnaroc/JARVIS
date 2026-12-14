@@ -1553,7 +1553,7 @@ index 08fb346..cee9da4 100644
  
    return (
 diff --git a/frontend/src/components/CommandPalette.tsx b/frontend/src/components/CommandPalette.tsx
-index 1b06804..c3fafab 100644
+index 1b06804..f678698 100644
 --- a/frontend/src/components/CommandPalette.tsx
 +++ b/frontend/src/components/CommandPalette.tsx
 @@ -1,15 +1,14 @@
@@ -1576,7 +1576,7 @@ index 1b06804..c3fafab 100644
  
  /** Popular models that users can download from the catalogue. */
  const CATALOGUE_MODELS = [
-@@ -27,63 +26,80 @@ const CATALOGUE_MODELS = [
+@@ -27,63 +26,32 @@ const CATALOGUE_MODELS = [
    { id: 'phi4:latest', size: '~9.1 GB', desc: 'Phi-4 14B' },
  ];
  
@@ -1637,82 +1637,34 @@ index 1b06804..c3fafab 100644
 -
  type Tab = 'installed' | 'catalogue' | 'cloud';
  
-+/** Un servicio de fuera: a quién va lo que escribes, qué le falta y sus modelos. */
-+function Servicio({ nombre, destino, seccion, estado, falta, aviso, nota, actual, elegir }: {
++/** Por qué faltan modelos de un servicio de fuera, si faltan. */
++function Falta({ nombre, seccion, estado, clave, aviso }: {
 +  nombre: string;
-+  destino: string;
 +  /** Apartado de jarvis.toml y orden de jarvisx. */
 +  seccion: string;
 +  estado: Nube | null;
-+  falta: string;
-+  /** Impide usarlo. */
++  clave: string;
 +  aviso?: string | null;
-+  nota?: string | null;
-+  actual: string;
-+  elegir: (id: string) => void;
 +}) {
-+  const [busca, setBusca] = useState('');
-+  const modelos = (estado?.modelos ?? []).filter((id) => nombreModelo(id).toLowerCase().includes(busca.trim().toLowerCase()));
-+  return (
-+    <section className="mb-4">
-+      <h3 className="text-sm font-medium" style={{ color: 'var(--color-text)' }}>{nombre}</h3>
-+      <p className="mb-1 leading-relaxed">{destino}</p>
-+      {!estado ? (
-+        <p>No se ha podido consultar.</p>
-+      ) : !estado.activa ? (
-+        <p>Está desactivado en {'config\\jarvis.toml'}, apartado [{seccion}].</p>
-+      ) : !estado.lista ? (
-+        <p>
-+          {falta} En una terminal, en la carpeta de JARVIS:{' '}
-+          <code className="font-mono">{`OpenJarvis\\.venv\\Scripts\\jarvisx ${seccion} clave`}</code>
-+        </p>
-+      ) : aviso ? (
-+        <p role="alert" style={{ color: 'var(--color-warning)' }}>{aviso}</p>
-+      ) : (
-+        <>
-+          {estado.modelos.length > 8 && (
-+            <input
-+              value={busca}
-+              onChange={(e) => setBusca(e.target.value)}
-+              placeholder={`Buscar entre ${estado.modelos.length} modelos`}
-+              aria-label={`Buscar modelos de ${nombre}`}
-+              className="w-full my-1 px-2 py-1.5 rounded-lg text-xs outline-none"
-+              style={{ background: 'var(--color-bg)', border: '1px solid var(--color-border)', color: 'var(--color-text)' }}
-+            />
-+          )}
-+          {nota && <p role="alert" style={{ color: 'var(--color-warning)' }}>{nota}</p>}
-+          {modelos.length === 0 && <p>Ninguno se llama así.</p>}
-+          {modelos.map((id) => {
-+            const activo = id === actual;
-+            return (
-+              <button
-+                key={id}
-+                onClick={() => elegir(id)}
-+                className="flex items-center gap-3 w-full px-2 py-2.5 rounded-lg text-left text-sm cursor-pointer"
-+                style={{
-+                  background: activo ? 'var(--color-accent-subtle)' : 'transparent',
-+                  color: activo ? 'var(--color-accent)' : 'var(--color-text)',
-+                }}
-+              >
-+                <Cloud size={16} />
-+                <span className="flex-1 min-w-0 truncate" title={nombreModelo(id)}>{nombreModelo(id)}</span>
-+                {activo && <span className="text-[10px]">En uso</span>}
-+              </button>
-+            );
-+          })}
-+          <p className="mt-1" style={{ color: 'var(--color-text-tertiary)' }}>
-+            Hoy: {estado.hoy} de {estado.max_dia} peticiones. El cupo gratis puede ser menor.
-+          </p>
-+        </>
-+      )}
-+    </section>
-+  );
++  let texto: React.ReactNode = null;
++  if (!estado) texto = 'no se ha podido consultar.';
++  else if (!estado.activa) texto = `está desactivado en config\\jarvis.toml, apartado [${seccion}].`;
++  else if (!estado.lista) {
++    texto = (
++      <>
++        {clave} En una terminal, en la carpeta de JARVIS:{' '}
++        <code className="font-mono">{`OpenJarvis\\.venv\\Scripts\\jarvisx ${seccion} clave`}</code>
++      </>
++    );
++  } else if (aviso) texto = aviso;
++  if (!texto) return null;
++  return <p role="alert" className="px-4 py-2 text-xs" style={{ color: 'var(--color-warning)' }}><b>{nombre}:</b> {texto}</p>;
 +}
 +
  export function CommandPalette() {
    const [query, setQuery] = useState('');
    const [selectedIdx, setSelectedIdx] = useState(0);
-@@ -93,11 +109,8 @@ export function CommandPalette() {
+@@ -93,11 +61,8 @@ export function CommandPalette() {
    const [pullSuccess, setPullSuccess] = useState<string | null>(null);
    const [deleting, setDeleting] = useState<string | null>(null);
    const [customModel, setCustomModel] = useState('');
@@ -1726,9 +1678,15 @@ index 1b06804..c3fafab 100644
    const inputRef = useRef<HTMLInputElement>(null);
  
    const models = useAppStore((s) => s.models);
-@@ -107,21 +120,6 @@ export function CommandPalette() {
+@@ -106,22 +71,12 @@ export function CommandPalette() {
+   const setModels = useAppStore((s) => s.setModels);
    const setCommandPaletteOpen = useAppStore((s) => s.setCommandPaletteOpen);
  
++  const deLibre = libre ? `FreeLLMAPI · ${libre.proveedores.includes('*') ? 'gratis, cualquier empresa activa' : empresas(libre.proveedores)}` : '';
++  const enNube = [
++    ...(nube?.lista ? nube.modelos.map((id) => ({ id, desc: 'Gemini · se envía a Google' })) : []),
++    ...(libre?.lista && !libre.bloqueo ? libre.modelos.map((id) => ({ id, desc: deLibre })) : []),
++  ];
    const installedIds = new Set(models.map((m) => m.id));
 -  const desktopKeyStorage = isTauri();
 -
@@ -1748,7 +1706,15 @@ index 1b06804..c3fafab 100644
    const filtered = tab === 'installed'
      ? (query
          ? models.filter((m) => m.id.toLowerCase().includes(query.toLowerCase()))
-@@ -138,8 +136,9 @@ export function CommandPalette() {
+@@ -131,15 +86,16 @@ export function CommandPalette() {
+         !installedIds.has(m.id) &&
+         (!query || m.id.toLowerCase().includes(query.toLowerCase()) || m.desc.toLowerCase().includes(query.toLowerCase()))
+       )
+-    : []; // cloud tab doesn't use filtered
++    : enNube.filter((m) => `${nombreModelo(m.id)} ${m.desc}`.toLowerCase().includes(query.trim().toLowerCase()));
+ 
+   useEffect(() => {
+     inputRef.current?.focus();
    }, []);
  
    useEffect(() => {
@@ -1760,7 +1726,7 @@ index 1b06804..c3fafab 100644
  
    useEffect(() => {
      setSelectedIdx(0);
-@@ -160,12 +159,12 @@ export function CommandPalette() {
+@@ -160,12 +116,12 @@ export function CommandPalette() {
      if (modelId !== previousModel) {
        const { setModelLoading, addLogEntry } = useAppStore.getState();
        setModelLoading(true);
@@ -1775,7 +1741,7 @@ index 1b06804..c3fafab 100644
        } finally {
          setModelLoading(false);
        }
-@@ -187,15 +186,15 @@ export function CommandPalette() {
+@@ -187,15 +143,15 @@ export function CommandPalette() {
        setPullSuccess(modelId);
        useAppStore.getState().addLogEntry({
          timestamp: Date.now(), level: 'info', category: 'model',
@@ -1794,7 +1760,7 @@ index 1b06804..c3fafab 100644
        });
      } finally {
        setPulling(null);
-@@ -208,7 +207,7 @@ export function CommandPalette() {
+@@ -208,7 +164,7 @@ export function CommandPalette() {
        await deleteModel(modelId);
        useAppStore.getState().addLogEntry({
          timestamp: Date.now(), level: 'info', category: 'model',
@@ -1803,7 +1769,7 @@ index 1b06804..c3fafab 100644
        });
        await refreshModels();
        if (selectedModel === modelId) {
-@@ -227,32 +226,6 @@ export function CommandPalette() {
+@@ -227,32 +183,6 @@ export function CommandPalette() {
      setCustomModel('');
    };
  
@@ -1836,7 +1802,14 @@ index 1b06804..c3fafab 100644
    const handleKeyDown = (e: React.KeyboardEvent) => {
      if (e.key === 'Escape') {
        setCommandPaletteOpen(false);
-@@ -270,9 +243,9 @@ export function CommandPalette() {
+@@ -266,13 +196,16 @@ export function CommandPalette() {
+       e.preventDefault();
+       const model = filtered[selectedIdx] as (typeof models)[number];
+       handleSelect(model.id, model.owned_by);
++    } else if (e.key === 'Enter' && tab === 'cloud' && filtered.length > 0) {
++      e.preventDefault();
++      handleSelect(filtered[selectedIdx].id, 'litellm');
+     }
    };
  
    const TAB_LABELS: Record<Tab, string> = {
@@ -1845,20 +1818,67 @@ index 1b06804..c3fafab 100644
 -    cloud: 'Cloud Models',
 +    installed: `Instalados (${models.length})`,
 +    catalogue: 'Descargar',
-+    cloud: 'En la nube',
++    cloud: enNube.length ? `En la nube (${enNube.length})` : 'En la nube',
    };
  
    return (
-@@ -322,7 +295,7 @@ export function CommandPalette() {
-               value={query}
-               onChange={(e) => setQuery(e.target.value)}
-               onKeyDown={handleKeyDown}
+@@ -309,32 +242,30 @@ export function CommandPalette() {
+           ))}
+         </div>
+ 
+-        {/* Search (not for cloud tab) */}
+-        {tab !== 'cloud' && (
+-          <div
+-            className="flex items-center gap-3 px-4 py-3"
+-            style={{ borderBottom: '1px solid var(--color-border)' }}
++        {/* Search */}
++        <div
++          className="flex items-center gap-3 px-4 py-3"
++          style={{ borderBottom: '1px solid var(--color-border)' }}
++        >
++          <Search size={18} style={{ color: 'var(--color-text-tertiary)' }} />
++          <input
++            ref={inputRef}
++            type="text"
++            value={query}
++            onChange={(e) => setQuery(e.target.value)}
++            onKeyDown={handleKeyDown}
++            placeholder={tab === 'installed' ? 'Buscar entre los instalados' : tab === 'catalogue' ? 'Buscar modelos para descargar' : 'Buscar entre los modelos de la nube'}
++            className="flex-1 bg-transparent outline-none text-sm"
++            style={{ color: 'var(--color-text)' }}
++          />
++          <button
++            onClick={() => setCommandPaletteOpen(false)}
++            className="p-1 rounded cursor-pointer"
++            style={{ color: 'var(--color-text-tertiary)' }}
+           >
+-            <Search size={18} style={{ color: 'var(--color-text-tertiary)' }} />
+-            <input
+-              ref={inputRef}
+-              type="text"
+-              value={query}
+-              onChange={(e) => setQuery(e.target.value)}
+-              onKeyDown={handleKeyDown}
 -              placeholder={tab === 'installed' ? 'Search installed models...' : 'Search models to download...'}
-+              placeholder={tab === 'installed' ? 'Buscar entre los instalados' : 'Buscar modelos para descargar'}
-               className="flex-1 bg-transparent outline-none text-sm"
-               style={{ color: 'var(--color-text)' }}
-             />
-@@ -344,23 +317,17 @@ export function CommandPalette() {
+-              className="flex-1 bg-transparent outline-none text-sm"
+-              style={{ color: 'var(--color-text)' }}
+-            />
+-            <button
+-              onClick={() => setCommandPaletteOpen(false)}
+-              className="p-1 rounded cursor-pointer"
+-              style={{ color: 'var(--color-text-tertiary)' }}
+-            >
+-              <X size={16} />
+-            </button>
+-          </div>
+-        )}
++            <X size={16} />
++          </button>
++        </div>
+ 
+         {/* Status messages */}
+         {pullError && (
+@@ -344,23 +275,17 @@ export function CommandPalette() {
          )}
          {pullSuccess && (
            <div className="px-4 py-2 text-xs flex items-center gap-1.5" style={{ color: 'var(--color-success)', background: 'color-mix(in srgb, var(--color-success) 5%, transparent)' }}>
@@ -1873,7 +1893,8 @@ index 1b06804..c3fafab 100644
 -        )}
 -
          {/* Results */}
-         <div className="max-h-[400px] overflow-y-auto py-2">
+-        <div className="max-h-[400px] overflow-y-auto py-2">
++        <div className={`${tab === 'cloud' ? 'max-h-[55vh]' : 'max-h-[400px]'} overflow-y-auto py-2`}>
            {tab === 'installed' ? (
              filtered.length === 0 ? (
                <div className="px-4 py-6 text-center text-sm" style={{ color: 'var(--color-text-tertiary)' }}>
@@ -1885,7 +1906,7 @@ index 1b06804..c3fafab 100644
                </div>
              ) : (
                (filtered as typeof models).map((model, idx) => {
-@@ -391,7 +358,7 @@ export function CommandPalette() {
+@@ -391,7 +316,7 @@ export function CommandPalette() {
                        </div>
                        {isActive && (
                          <span className="text-[10px] px-2 py-0.5 rounded-full" style={{ background: 'var(--color-accent-subtle)', color: 'var(--color-accent)' }}>
@@ -1894,7 +1915,7 @@ index 1b06804..c3fafab 100644
                          </span>
                        )}
                      </button>
-@@ -401,7 +368,7 @@ export function CommandPalette() {
+@@ -401,7 +326,7 @@ export function CommandPalette() {
                          disabled={isDeleting}
                          className="p-1 rounded transition-colors cursor-pointer"
                          style={{ color: 'var(--color-text-tertiary)', opacity: 0 }}
@@ -1903,7 +1924,7 @@ index 1b06804..c3fafab 100644
                          onMouseEnter={(e) => { e.currentTarget.style.opacity = '1'; e.currentTarget.style.color = 'var(--color-error)'; }}
                          onMouseLeave={(e) => { e.currentTarget.style.opacity = '0'; e.currentTarget.style.color = 'var(--color-text-tertiary)'; }}
                        >
-@@ -434,15 +401,15 @@ export function CommandPalette() {
+@@ -434,15 +359,15 @@ export function CommandPalette() {
                          opacity: (isPulling || (pulling && !isPulling)) ? 0.5 : 1,
                        }}
                      >
@@ -1923,7 +1944,7 @@ index 1b06804..c3fafab 100644
                  <div className="flex gap-2">
                    <input
                      type="text" value={customModel}
-@@ -457,108 +424,37 @@ export function CommandPalette() {
+@@ -457,109 +382,55 @@ export function CommandPalette() {
                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer"
                      style={{ background: 'var(--color-accent)', color: 'var(--color-on-accent)', opacity: (!customModel.trim() || pulling) ? 0.5 : 1 }}
                    >
@@ -1949,7 +1970,21 @@ index 1b06804..c3fafab 100644
 -                const isVisible = showKeys[provider.envKey];
 -                const isSaving = savingKey === provider.envKey;
 -
--                return (
++            <>
++              <Falta nombre="Gemini" seccion="nube" estado={nube} clave="falta tu clave de Google AI Studio." />
++              <Falta
++                nombre="FreeLLMAPI"
++                seccion="freellmapi"
++                estado={libre}
++                clave="necesita el programa FreeLLMAPI y su clave."
++                aviso={libre?.bloqueo ?? libre?.aviso}
++              />
++              {enNube.length > 0 && filtered.length === 0 && (
++                <div className="px-4 py-6 text-center text-sm" style={{ color: 'var(--color-text-tertiary)' }}>Ninguno coincide</div>
++              )}
++              {(filtered as typeof enNube).map((model, idx) => {
++                const isActive = model.id === selectedModel;
+                 return (
 -                  <div key={provider.name} className="mb-4">
 -                    <div className="flex items-center gap-2 mb-2">
 -                      <Cloud size={14} style={{ color: hasKey ? 'var(--color-success)' : 'var(--color-text-tertiary)' }} />
@@ -1981,7 +2016,17 @@ index 1b06804..c3fafab 100644
 -                        >
 -                          {isVisible ? <EyeOff size={12} /> : <Eye size={12} />}
 -                        </button>
--                      </div>
++                  <div
++                    key={model.id}
++                    ref={idx === selectedIdx ? (el) => el?.scrollIntoView({ block: 'nearest' }) : undefined}
++                    className="flex items-center gap-3 w-full px-4 py-2.5"
++                    style={{ background: idx === selectedIdx ? 'var(--color-bg-secondary)' : 'transparent' }}
++                  >
++                    <Cloud size={16} className="shrink-0" style={{ color: isActive ? 'var(--color-accent)' : 'var(--color-text-tertiary)' }} />
++                    <div className="flex-1 min-w-0">
++                      <div className="text-sm truncate" title={nombreModelo(model.id)} style={{ color: isActive ? 'var(--color-accent)' : 'var(--color-text)' }}>
++                        {nombreModelo(model.id)}
+                       </div>
 -                      {hasSavedKey && (
 -                        <button
 -                          onClick={() => handleSaveKey(provider, '')}
@@ -1992,7 +2037,8 @@ index 1b06804..c3fafab 100644
 -                          {isSaving ? 'Saving' : 'Remove'}
 -                        </button>
 -                      )}
--                    </div>
++                      <div className="text-[11px] truncate" style={{ color: 'var(--color-text-tertiary)' }}>{model.desc}</div>
+                     </div>
 -
 -                    {/* Models for this provider (only show if key is set) */}
 -                    {hasKey && (
@@ -2027,38 +2073,26 @@ index 1b06804..c3fafab 100644
 -                        })}
 -                      </div>
 -                    )}
--                  </div>
--                );
--              })}
-+            <div className="px-4 py-2 text-xs" style={{ color: 'var(--color-text-secondary)' }}>
-+              <p className="mb-3 leading-relaxed">
-+                Lo que escribas aquí sale de este ordenador, así que no pongas contraseñas ni datos privados. Estos modelos no
-+                ven tus archivos ni tu memoria, y no pueden hacer nada en el ordenador.
-+              </p>
-+              <Servicio
-+                nombre="Gemini"
-+                destino="Se envía a Google."
-+                seccion="nube"
-+                estado={nube}
-+                falta="Falta tu clave de Google AI Studio."
-+                actual={selectedModel}
-+                elegir={(id) => handleSelect(id, 'litellm')}
-+              />
-+              <Servicio
-+                nombre="FreeLLMAPI"
-+                destino={`Modelos gratis. Cada mensaje se envía a ${libre ? empresas(libre.proveedores) : 'varias empresas'}, que pueden usarlo para entrenar.`}
-+                seccion="freellmapi"
-+                estado={libre}
-+                falta="Necesita el programa FreeLLMAPI y su clave."
-+                aviso={libre?.bloqueo}
-+                nota={libre?.aviso}
-+                actual={selectedModel}
-+                elegir={(id) => handleSelect(id, 'litellm')}
-+              />
-             </div>
++                    <button
++                      onClick={() => handleSelect(model.id, 'litellm')}
++                      aria-label={`Usar ${nombreModelo(model.id)}`}
++                      className="px-3 py-1 rounded-lg text-xs font-medium cursor-pointer shrink-0"
++                      style={{
++                        background: isActive ? 'var(--color-accent-subtle)' : 'var(--color-accent)',
++                        color: isActive ? 'var(--color-accent)' : 'var(--color-on-accent)',
++                      }}
++                    >
++                      {isActive ? 'En uso' : 'Usar'}
++                    </button>
+                   </div>
+                 );
+               })}
+-            </div>
++            </>
            )}
          </div>
-@@ -570,14 +466,14 @@ export function CommandPalette() {
+ 
+@@ -570,14 +441,18 @@ export function CommandPalette() {
          >
            {tab === 'installed' ? (
              <>
@@ -2074,7 +2108,11 @@ index 1b06804..c3fafab 100644
 +            <span>Se descargan del registro de Ollama</span>
            ) : (
 -            <span>API keys are stored locally and never sent to OpenJarvis servers</span>
-+            <span>La clave se guarda en Windows, no en la web</span>
++            <span className="leading-relaxed">
++              Lo que escribas sale de este ordenador y las empresas pueden usarlo para entrenar: nada de contraseñas ni datos
++              privados. No ven tus archivos ni tu memoria. Hoy: Gemini {nube?.hoy ?? 0} de {nube?.max_dia ?? 0}, FreeLLMAPI{' '}
++              {libre?.hoy ?? 0} de {libre?.max_dia ?? 0} peticiones.
++            </span>
            )}
          </div>
        </div>
