@@ -76,3 +76,7 @@ proveedores = ["*"]
 max_dia = 200
 # Abrir FreeLLMAPI al abrir la ventana de JARVIS (ocupa unos 450 MB de RAM y se queda abierto al cerrarla).
 abrir_con_jarvis = true
+# Al hablarle, aunque tengas elegido el modelo local, contesta uno de estos, que piensan antes de responder (10 de 10
+# preguntas con trampa en ~1 s; el local sin pensar, 4 de 10). Si ninguno puede, contesta el local. Lo que dices sale del
+# PC como texto y en esas respuestas no usa herramientas ni memoria. Vacía ([]): la voz usa el modelo elegido.
+voz = ["gpt-oss-120b", "gpt-oss-20b"]

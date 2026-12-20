@@ -9,7 +9,8 @@ empresa llega cada mensaje, y FreeLLMAPI recién instalado activa él solo prove
   no se enseña y no se manda nada más hasta que lo arregles y lo desbloquees.
 
 Con proveedores = ["*"] vale cualquier empresa activa en su panel: sin perfil ni bloqueo, y se puede elegir cada modelo.
-Debajo de cada respuesta sigue poniendo quién ha contestado.
+Debajo de cada respuesta sigue poniendo quién ha contestado. Además, la voz puede pedir `nube/freellmapi/voz`: los
+modelos de [freellmapi] voz por orden; si ninguno contesta, la ventana pregunta al modelo local.
 
     jarvisx freellmapi               estado
     jarvisx freellmapi clave         guarda su clave en el Administrador de credenciales de Windows
@@ -44,6 +45,8 @@ PROGRAMA = r"shell:AppsFolder\TashAhmed.FreeLLMAPI_6nczed04ys4da!FreeLLMAPI"
 API = "http://127.0.0.1:31415/v1"
 PERFIL = "auto:jarvis"
 MODELO = "nube/freellmapi"
+# Al hablarle: los modelos de [freellmapi] voz, uno tras otro hasta que alguno conteste.
+VOZ = f"{MODELO}/voz"
 TODAS = "*"
 CREDENCIAL = "JARVIS/freellmapi"
 # Respuestas que repite FreeLLMAPI sin volver a preguntar a nadie.
@@ -55,6 +58,10 @@ INSTRUCCIONES = (
     "no ves ni tocas el ordenador, los archivos, la memoria ni internet. Nunca digas que has hecho algo en el ordenador. "
     "Si te piden algo así, di que hay que elegir el modelo local. Hoy es {fecha}."
 )
+
+
+class Cerrado(ErrorNube):
+    """El programa no está abierto: no vale la pena probar otro modelo."""
 
 
 def _cliente() -> httpx.AsyncClient:
@@ -193,7 +200,7 @@ async def abrir(p: Peticion, modelo: str, clave: str, permitidas: list[str],
         return cliente, r
     except httpx.ConnectError:
         await cliente.aclose()
-        raise ErrorNube("FreeLLMAPI no está abierto. Ábrelo desde el menú Inicio, o usa el modelo local.") from None
+        raise Cerrado("FreeLLMAPI no está abierto. Ábrelo desde el menú Inicio, o usa el modelo local.") from None
     except httpx.ReadTimeout:
         await cliente.aclose()
         raise ErrorNube(f"FreeLLMAPI no ha contestado en {ESPERA_S} s. Prueba en un rato o usa el modelo local.") from None
@@ -226,6 +233,7 @@ def anadir_rutas(router: Any, cfg: FreeLLMAPIConfig, contador: Contador, bloqueo
             except ErrorNube as exc:
                 aviso = str(exc)
         return {"activa": cfg.activa, "lista": clave is not None, "aviso": aviso,
+                "voz": VOZ if cfg.activa and clave and todas and cfg.voz else None,
                 "modelos": [MODELO, *(f"{MODELO}/{m}" for m in dict.fromkeys(sueltos))],
                 "proveedores": cfg.proveedores, "bloqueo": _aviso(malas) if malas else None,
                 "hoy": contador.hoy(), "max_dia": cfg.max_dia}
@@ -234,8 +242,14 @@ def anadir_rutas(router: Any, cfg: FreeLLMAPIConfig, contador: Contador, bloqueo
     async def chat(p: Peticion) -> Any:
         if not cfg.activa:
             raise HTTPException(403, "FreeLLMAPI está desactivado ([freellmapi] activa en jarvis.toml)")
-        if (modelo := modelo_de(p.model, todas)) is None:
+        if p.model == VOZ:
+            if not (todas and cfg.voz):
+                raise HTTPException(400, "La voz no tiene modelos en la nube ([freellmapi] voz en jarvis.toml)")
+            modelos = cfg.voz
+        elif (modelo := modelo_de(p.model, todas)) is None:
             raise HTTPException(400, "Ese modelo no está permitido ([freellmapi] proveedores en jarvis.toml)")
+        else:
+            modelos = [modelo]
         if malas := bloqueadas():
             raise HTTPException(409, _aviso(malas))
         clave = leer_clave(CREDENCIAL)
@@ -243,9 +257,16 @@ def anadir_rutas(router: Any, cfg: FreeLLMAPIConfig, contador: Contador, bloqueo
             raise HTTPException(409, "Falta la clave de FreeLLMAPI. Guárdala con: jarvisx freellmapi clave")
         try:
             contador.sumar()
-            cliente, r = await abrir(p, modelo, clave, cfg.proveedores, bloqueo)
         except ErrorNube as exc:
             raise HTTPException(502, str(exc)) from None
+        for i, modelo in enumerate(modelos):
+            try:
+                cliente, r = await abrir(p, modelo, clave, cfg.proveedores, bloqueo)
+                break
+            except ErrorNube as exc:
+                if i == len(modelos) - 1 or isinstance(exc, Cerrado):
+                    raise HTTPException(502, str(exc)) from None
+                log.info("FreeLLMAPI: %s no ha podido, pruebo con %s", modelo, modelos[i + 1])
         motor = f"FreeLLMAPI: {_limpio(r.headers.get('x-routed-via', ''))}"
         return StreamingResponse(repetir(cliente, r, motor, "FreeLLMAPI"), media_type="text/event-stream")
 

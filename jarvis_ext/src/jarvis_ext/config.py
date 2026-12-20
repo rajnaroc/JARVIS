@@ -125,6 +125,9 @@ class FreeLLMAPIConfig:
     max_dia: int = 200
     # abrir el programa al abrir la ventana de JARVIS
     abrir_con_jarvis: bool = False
+    # modelos que piensan para cuando le hablas, por orden: si uno no puede, el siguiente; vacía, la voz usa el modelo
+    # elegido. Solo con proveedores = ["*"], porque son modelos sueltos
+    voz: list[str] = field(default_factory=list)
 
 
 @dataclass(slots=True)

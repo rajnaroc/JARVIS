@@ -596,7 +596,7 @@ index ed886b0..c5197a3 100644
          ) : (
            <div className="max-w-[var(--chat-max-width)] mx-auto px-4 py-6">
 diff --git a/frontend/src/components/Chat/InputArea.tsx b/frontend/src/components/Chat/InputArea.tsx
-index 97a78df..4b3b870 100644
+index 97a78df..3cb82c0 100644
 --- a/frontend/src/components/Chat/InputArea.tsx
 +++ b/frontend/src/components/Chat/InputArea.tsx
 @@ -1,8 +1,11 @@
@@ -608,11 +608,11 @@ index 97a78df..4b3b870 100644
  import { streamChat, streamResearch } from '../../lib/sse';
 +import { apagar, callarse, encender, INSTRUCCION_VOZ, TEXTO_FASE, useConversacion, type Locutor } from '../../lib/conversacion';
 +import { leerLibre } from '../../lib/jarvis';
-+import { empresas, esLibre, esNube, nombreModelo, turnosParaNube } from '../../lib/nube';
++import { conRespaldo, empresas, esLibre, esNube, nombreModelo, turnosParaNube } from '../../lib/nube';
  import { fetchSavings } from '../../lib/api';
  import { listConnectors, getSyncStatus } from '../../lib/connectors-api';
  import { serializeToolCallArguments } from '../../lib/tool-call';
-@@ -99,9 +102,17 @@ export function InputArea() {
+@@ -99,9 +102,22 @@ export function InputArea() {
    const setStreamState = useAppStore((s) => s.setStreamState);
    const resetStream = useAppStore((s) => s.resetStream);
    const modelLoading = useAppStore((s) => s.modelLoading);
@@ -623,6 +623,11 @@ index 97a78df..4b3b870 100644
    const setDeepResearch = useAppStore((s) => s.setDeepResearch);
    const corpusSync = useResearchCorpusSync(deepResearch);
 +  const [permitidas, setPermitidas] = useState(['otras empresas']);
++  // Al hablarle: un modelo de la nube que piensa ([freellmapi] voz). Si no contesta, el elegido.
++  const [vozNube, setVozNube] = useState<string | null>(null);
++  useEffect(() => {
++    leerLibre().then((l) => setVozNube(l.voz ?? null)).catch(() => setVozNube(null));
++  }, []);
 +  useEffect(() => {
 +    if (esLibre(selectedModel)) leerLibre().then((l) => setPermitidas(l.proveedores)).catch(() => {});
 +  }, [selectedModel]);
@@ -631,7 +636,7 @@ index 97a78df..4b3b870 100644
    const isCurrentChatStreaming = streamState.isStreaming && streamState.conversationId === activeId;
  
    const {
-@@ -128,7 +139,7 @@ export function InputArea() {
+@@ -128,7 +144,7 @@ export function InputArea() {
      prevModelRef.current = selectedModel;
    }, [selectedModel, streamState.isStreaming, resetStream]);
  
@@ -640,7 +645,7 @@ index 97a78df..4b3b870 100644
    const micReason: 'not-enabled' | 'no-backend' | 'streaming' | undefined =
      !speechEnabled ? 'not-enabled'
      : !speechAvailable ? 'no-backend'
-@@ -172,17 +183,22 @@ export function InputArea() {
+@@ -172,17 +188,22 @@ export function InputArea() {
      resetStream();
    }, [resetStream]);
  
@@ -669,33 +674,38 @@ index 97a78df..4b3b870 100644
      if (!convId) {
        convId = createConversation(selectedModel);
      }
-@@ -197,10 +213,12 @@ export function InputArea() {
+@@ -195,12 +216,17 @@ export function InputArea() {
+     };
+     addMessage(convId, userMsg);
  
++    // Por voz piensa en la nube aunque esté elegido el local; un modelo de la nube elegido a mano se respeta.
++    const respaldo = !!locutor && !nube && !deepResearch && vozNube ? selectedModel : null;
++    let usado = respaldo ? vozNube! : selectedModel;
      // Build API messages before adding assistant placeholder
      const currentMessages = useAppStore.getState().messages;
 -    const apiMessages = currentMessages.map((m) => ({
 -      role: m.role,
 -      content: m.content,
 -    }));
-+    const apiMessages = esNube(selectedModel)
-+      ? turnosParaNube(currentMessages, selectedModel)
-+      : currentMessages.map((m) => ({
-+          role: m.role,
-+          content: m.content,
++    const mensajesPara = (m: string) => esNube(m)
++      ? turnosParaNube(currentMessages, m)
++      : currentMessages.map((x) => ({
++          role: x.role,
++          content: x.content,
 +        }));
  
      const assistantMsg: ChatMessage = {
        id: generateId(),
-@@ -225,7 +243,7 @@ export function InputArea() {
+@@ -225,7 +251,7 @@ export function InputArea() {
      let usage: TokenUsage | undefined;
      let complexity: { score: number; tier: string; suggested_max_tokens: number } | undefined;
      let audioMeta: { url: string } | undefined;
 -    let routedEngine: string | undefined;
-+    let routedEngine: string | undefined = nube ? (esLibre(selectedModel) ? 'FreeLLMAPI' : 'gemini') : undefined;
++    let routedEngine: string | undefined = esNube(usado) ? (esLibre(usado) ? 'FreeLLMAPI' : 'gemini') : undefined;
      const toolCalls: ToolCallInfo[] = [];
      const researchTraces: ResearchSearchTrace[] = [];
      const researchSourcesByRef = new Map<number, ResearchSource>();
-@@ -237,7 +255,7 @@ export function InputArea() {
+@@ -237,7 +263,7 @@ export function InputArea() {
      setStreamState({
        conversationId: convId,
        isStreaming: true,
@@ -704,7 +714,16 @@ index 97a78df..4b3b870 100644
        elapsedMs: 0,
        activeToolCalls: [],
        content: '',
-@@ -267,7 +285,7 @@ export function InputArea() {
+@@ -248,7 +274,7 @@ export function InputArea() {
+       category: 'chat',
+       message: deepResearch
+         ? `Research: "${content.slice(0, 80)}${content.length > 80 ? '...' : ''}"`
+-        : `Request: "${content.slice(0, 80)}${content.length > 80 ? '...' : ''}" → ${selectedModel}`,
++        : `Request: "${content.slice(0, 80)}${content.length > 80 ? '...' : ''}" → ${usado}`,
+     });
+ 
+     try {
+@@ -267,7 +293,7 @@ export function InputArea() {
                status: 'pending',
              };
              researchTraces.push(trace);
@@ -713,7 +732,7 @@ index 97a78df..4b3b870 100644
              updateLastAssistant(
                convId,
                accumulatedContent,
-@@ -339,16 +357,16 @@ export function InputArea() {
+@@ -339,16 +365,16 @@ export function InputArea() {
              // missing, KnowledgeStore locked, etc.). Without surfacing the
              // message, the user sees only the generic "No response was
              // generated" fallback and has no way to self-diagnose.
@@ -733,22 +752,34 @@ index 97a78df..4b3b870 100644
              });
              toast.error(msg, { duration: 8000 });
            } else if (ev.type === 'done') {
-@@ -378,18 +396,26 @@ export function InputArea() {
+@@ -377,19 +403,36 @@ export function InputArea() {
+           }
          }
        } else {
-       for await (const sseEvent of streamChat(
+-      for await (const sseEvent of streamChat(
 -        { model: selectedModel, messages: apiMessages, stream: true, temperature, max_tokens: maxTokens },
++      const pedir = (m: string) => streamChat(
 +        {
-+          model: selectedModel,
++          model: m,
 +          // En la nube no se admiten mensajes de sistema desde la web: la instrucción la pone el servidor.
-+          messages: locutor && !nube ? [{ role: 'system', content: INSTRUCCION_VOZ }, ...apiMessages] : apiMessages,
++          messages: locutor && !esNube(m) ? [{ role: 'system', content: INSTRUCCION_VOZ }, ...mensajesPara(m)] : mensajesPara(m),
 +          stream: true,
 +          temperature,
 +          max_tokens: maxTokens,
-+          ...(locutor && nube ? { voz: true } : {}),
++          ...(locutor && esNube(m) ? { voz: true } : {}),
 +        },
          controller.signal,
-       )) {
+-      )) {
++      );
++      for await (const sseEvent of conRespaldo(() => pedir(usado), respaldo ? () => {
++        useAppStore.getState().addLogEntry({
++          timestamp: Date.now(), level: 'warn', category: 'chat',
++          message: `La nube no ha contestado: contesta ${respaldo}`,
++        });
++        usado = respaldo;
++        routedEngine = undefined;
++        return pedir(respaldo);
++      } : null)) {
          const eventName = sseEvent.event;
  
          if (eventName === 'agent_turn_start') {
@@ -764,7 +795,7 @@ index 97a78df..4b3b870 100644
            });
          } else if (eventName === 'tool_call_start') {
            try {
-@@ -402,7 +428,7 @@ export function InputArea() {
+@@ -402,7 +445,7 @@ export function InputArea() {
              };
              toolCalls.push(tc);
              setStreamState({
@@ -773,7 +804,7 @@ index 97a78df..4b3b870 100644
                activeToolCalls: [...toolCalls],
              });
              updateLastAssistant(convId, accumulatedContent, [...toolCalls]);
-@@ -423,7 +449,7 @@ export function InputArea() {
+@@ -423,7 +466,7 @@ export function InputArea() {
                tc.result = data.result;
              }
              setStreamState({
@@ -782,7 +813,7 @@ index 97a78df..4b3b870 100644
                activeToolCalls: [...toolCalls],
              });
              updateLastAssistant(convId, accumulatedContent, [...toolCalls]);
-@@ -439,6 +465,7 @@ export function InputArea() {
+@@ -439,6 +482,7 @@ export function InputArea() {
              if (delta?.content) {
                if (!ttftMs) ttftMs = Date.now() - startTime;
                accumulatedContent += delta.content;
@@ -790,7 +821,7 @@ index 97a78df..4b3b870 100644
                setStreamState({ content: accumulatedContent, phase: '' });
  
                const now = Date.now();
-@@ -459,14 +486,14 @@ export function InputArea() {
+@@ -459,14 +503,14 @@ export function InputArea() {
      } catch (err: any) {
        if (err.name === 'AbortError') {
          // User cancelled or model switch — keep whatever was accumulated
@@ -807,7 +838,7 @@ index 97a78df..4b3b870 100644
          });
        }
        // If we tore out mid-research, make sure the live System panel
-@@ -474,8 +501,9 @@ export function InputArea() {
+@@ -474,20 +518,21 @@ export function InputArea() {
        useAppStore.getState().setLiveEnergy(null);
      } finally {
        if (!accumulatedContent) {
@@ -817,8 +848,23 @@ index 97a78df..4b3b870 100644
 +      locutor?.seguir(accumulatedContent, true);
        const totalMs = Date.now() - startTime;
        const appState = useAppStore.getState();
-       const selectedOwner = appState.models.find((m) => m.id === selectedModel)?.owned_by;
-@@ -530,33 +558,81 @@ export function InputArea() {
+-      const selectedOwner = appState.models.find((m) => m.id === selectedModel)?.owned_by;
++      const selectedOwner = appState.models.find((m) => m.id === usado)?.owned_by;
+       const engineLabel = resolveChatEngine({
+         routedEngine,
+         serverEngine: appState.serverInfo?.engine,
+-        selectedModel,
++        selectedModel: usado,
+         selectedOwner,
+       });
+       const telemetry: MessageTelemetry = {
+         engine: engineLabel,
+-        model_id: selectedModel,
++        model_id: usado,
+         total_ms: totalMs,
+         ttft_ms: ttftMs,
+         tokens_per_sec: usage?.completion_tokens
+@@ -530,33 +575,84 @@ export function InputArea() {
            .then((data) => useAppStore.getState().setSavings(data))
            .catch(() => {});
        }
@@ -836,6 +882,7 @@ index 97a78df..4b3b870 100644
      resetStream,
      deepResearch,
 +    nube,
++    vozNube,
      temperature,
      maxTokens,
    ]);
@@ -885,7 +932,9 @@ index 97a78df..4b3b870 100644
 +                border: `1px solid ${fase !== 'apagada' ? 'var(--color-accent)' : 'var(--color-border)'}`,
 +                color: fase !== 'apagada' ? 'var(--color-accent)' : 'var(--color-text-tertiary)',
 +              }}
-+              title={fase !== 'apagada' ? 'Cerrar el micrófono' : 'Hablar con JARVIS: «Jarvis, ¿qué hora es?»'}
++              title={fase !== 'apagada' ? 'Cerrar el micrófono' : 'Hablar con JARVIS: «Jarvis, ¿qué hora es?»' + (vozNube && !nube
++                ? `. Contesta ${nombreModelo(vozNube)} en la nube: lo que digas sale del PC como texto, sin archivos ni memoria`
++                : '')}
 +            >
 +              <AudioLines size={12} />
 +              {TEXTO_FASE[fase]}
@@ -904,7 +953,7 @@ index 97a78df..4b3b870 100644
            <button
              type="button"
              onClick={() => setDeepResearch(!deepResearch)}
-@@ -568,18 +644,19 @@ export function InputArea() {
+@@ -568,18 +664,19 @@ export function InputArea() {
                border: `1px solid ${deepResearch ? 'var(--color-accent)' : 'var(--color-border)'}`,
                color: deepResearch ? 'var(--color-accent)' : 'var(--color-text-tertiary)',
              }}
@@ -927,7 +976,7 @@ index 97a78df..4b3b870 100644
              <span key={corpusSync.itemsSynced} className="sync-bump" style={{ color: 'var(--color-text-secondary)' }}>
                {corpusSync.itemsSynced.toLocaleString()}
              </span>{' '}
-@@ -600,7 +677,7 @@ export function InputArea() {
+@@ -600,7 +697,7 @@ export function InputArea() {
            value={input}
            onChange={(e) => setInput(e.target.value)}
            onKeyDown={handleKeyDown}
@@ -936,7 +985,7 @@ index 97a78df..4b3b870 100644
            rows={1}
            className="flex-1 bg-transparent outline-none resize-none text-sm leading-relaxed"
            style={{ color: 'var(--color-text)', maxHeight: '200px' }}
-@@ -608,25 +685,30 @@ export function InputArea() {
+@@ -608,25 +705,30 @@ export function InputArea() {
          />
          {isCurrentChatStreaming ? (
            <button
@@ -977,7 +1026,7 @@ index 97a78df..4b3b870 100644
                className="p-2 rounded-xl transition-colors shrink-0 cursor-pointer disabled:opacity-30 disabled:cursor-default"
                style={{
                  background: input.trim() ? 'var(--color-accent)' : 'var(--color-bg-tertiary)',
-@@ -640,8 +722,8 @@ export function InputArea() {
+@@ -640,8 +742,8 @@ export function InputArea() {
        </div>
        <div className="flex items-center justify-center mt-2 text-[11px]" style={{ color: 'var(--color-text-tertiary)' }}>
          <span>
@@ -4805,13 +4854,13 @@ index 061ea4e..b548154 100644
    t = t.replace(/https?:\/\/\S+/g, '');
 diff --git a/frontend/src/lib/nube.test.ts b/frontend/src/lib/nube.test.ts
 new file mode 100644
-index 0000000..5abcbf6
+index 0000000..2a25a04
 --- /dev/null
 +++ b/frontend/src/lib/nube.test.ts
-@@ -0,0 +1,78 @@
+@@ -0,0 +1,101 @@
 +import { afterEach, describe, expect, it, vi } from 'vitest';
 +import type { ChatMessage } from '../types';
-+import { empresas, esNube, FREELLMAPI, nombreModelo, rutaChat, turnosParaNube } from './nube';
++import { conRespaldo, empresas, esNube, FREELLMAPI, nombreModelo, rutaChat, turnosParaNube } from './nube';
 +import { streamChat } from './sse';
 +
 +const GEMINI = 'nube/gemini-3.8-flash';
@@ -4887,12 +4936,35 @@ index 0000000..5abcbf6
 +    expect(r.error).toBeUndefined();
 +  });
 +});
++
++describe('conRespaldo', () => {
++  async function* dice(...xs: string[]) { for (const x of xs) yield x; }
++  async function* falla(antes: string[] = [], nombre = 'Error') {
++    for (const x of antes) yield x;
++    throw Object.assign(new Error('cupo'), { name: nombre });
++  }
++  const todo = async (it: AsyncIterable<string>) => { const r: string[] = []; for await (const x of it) r.push(x); return r; };
++
++  it('si contesta la nube, no pregunta al local', async () => {
++    let local = false;
++    expect(await todo(conRespaldo(() => dice('a', 'b'), () => { local = true; return dice('x'); }))).toEqual(['a', 'b']);
++    expect(local).toBe(false);
++  });
++  it('si la nube falla antes de decir nada, contesta el local', async () => {
++    expect(await todo(conRespaldo(() => falla(), () => dice('x')))).toEqual(['x']);
++  });
++  it('si ya había empezado, o lo has parado, no repite con el local', async () => {
++    await expect(todo(conRespaldo(() => falla(['a']), () => dice('x')))).rejects.toThrow('cupo');
++    await expect(todo(conRespaldo(() => falla([], 'AbortError'), () => dice('x')))).rejects.toThrow('cupo');
++    await expect(todo(conRespaldo(() => falla(), null))).rejects.toThrow('cupo');
++  });
++});
 diff --git a/frontend/src/lib/nube.ts b/frontend/src/lib/nube.ts
 new file mode 100644
-index 0000000..9226748
+index 0000000..9ed7ff4
 --- /dev/null
 +++ b/frontend/src/lib/nube.ts
-@@ -0,0 +1,61 @@
+@@ -0,0 +1,80 @@
 +// Gemini (jarvis_ext/nube.py) y FreeLLMAPI (jarvis_ext/freellmapi.py) en el chat. Lo que se manda aquí sale del ordenador.
 +import type { ChatMessage } from '../types';
 +
@@ -4921,6 +4993,8 @@ index 0000000..9226748
 +  bloqueo: string | null;
 +  /** Por qué no se han podido listar sus modelos. */
 +  aviso: string | null;
++  /** Con qué contesta cuando le hablas, si está configurado ([freellmapi] voz). */
++  voz: string | null;
 +}
 +
 +const EMPRESAS: Record<string, string> = { google: 'Google', groq: 'Groq', mistral: 'Mistral', cerebras: 'Cerebras', openrouter: 'OpenRouter' };
@@ -4931,9 +5005,26 @@ index 0000000..9226748
 +
 +/** nube/gemini-3.8-flash → Gemini 3.8 Flash */
 +export const nombreModelo = (modelo: string): string =>
-+  modelo === FREELLMAPI ? 'FreeLLMAPI (automático)' : esLibre(modelo) ? modelo.slice(FREELLMAPI.length + 1) : esNube(modelo)
++  modelo === FREELLMAPI ? 'FreeLLMAPI (automático)' : modelo === `${FREELLMAPI}/voz` ? 'un modelo que piensa' : esLibre(modelo) ? modelo.slice(FREELLMAPI.length + 1) : esNube(modelo)
 +    ? modelo.slice(PREFIJO_NUBE.length).split('-').map((p) => p.charAt(0).toUpperCase() + p.slice(1)).join(' ')
 +    : modelo;
++
++/** Pregunta al primero y, si falla antes de contestar nada, al segundo. Lo que ya se ha dicho no se repite. */
++export async function* conRespaldo<T>(
++  primero: () => AsyncIterable<T>,
++  luego: (() => AsyncIterable<T>) | null,
++): AsyncGenerator<T> {
++  let alguno = false;
++  try {
++    for await (const x of primero()) {
++      alguno = true;
++      yield x;
++    }
++  } catch (err) {
++    if (alguno || !luego || (err as Error)?.name === 'AbortError') throw err;
++    yield* luego();
++  }
++}
 +
 +/**
 + * Lo que puede ver el servicio elegido: el mensaje nuevo y los turnos que ya contestó él. Los del modelo local se quedan

@@ -42,10 +42,17 @@ llamado `jarvis` solo con modelos de esas empresas, sin la opción de incluir mo
 - **Después:** si el mensaje ha llegado a otra empresa, no enseña la respuesta y no manda nada más hasta que corrijas el
   perfil y ejecutes `jarvisx freellmapi desbloquear`. Avisa tarde: ese primer mensaje ya ha salido.
 
+**Al hablarle** (desde el 20-dic-2026, decidido por el usuario): aunque esté elegido el modelo local, cada frase va a
+`gpt-oss-120b` y, si se le ha acabado el cupo, a `gpt-oss-20b` (los dos los sirve Groq). Son modelos que piensan antes
+de contestar. Si ninguno contesta o FreeLLMAPI está cerrado, contesta el local, y eso solo añade unos 2 s. El botón
+«Hablar con JARVIS» lo dice al pasar el ratón. Si eliges a mano un modelo de la nube, la voz usa ese. Para que la voz siga
+en el PC: `voz = []`.
+
 ## 3. Ajustes y código
 
-`config\jarvis.toml`, `[freellmapi]`: `activa`, `proveedores` (nombres cortos de FreeLLMAPI, o `"*"`) y `max_dia` (200).
-Código: `jarvis_ext/freellmapi.py`; en la web, `lib/nube.ts` y `CommandPalette.tsx` (parche 0002).
+`config\jarvis.toml`, `[freellmapi]`: `activa`, `proveedores` (nombres cortos de FreeLLMAPI, o `"*"`), `max_dia` (200)
+y `voz` (modelos para la voz, por orden; solo con `"*"`). Código: `jarvis_ext/freellmapi.py` (modelo `nube/freellmapi/voz`);
+en la web, `lib/nube.ts` (`conRespaldo`), `InputArea.tsx` y `CommandPalette.tsx` (parche 0002).
 
 ## 4. Pruebas
 

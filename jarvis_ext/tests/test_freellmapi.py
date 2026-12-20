@@ -183,3 +183,49 @@ def test_sin_instalar_no_impide_abrir_jarvis(monkeypatch):
     monkeypatch.setattr(fl, "en_marcha", lambda: False)
     monkeypatch.setattr(fl.os, "startfile", falla)
     assert fl.abrir_programa(jconfig.FreeLLMAPIConfig(activa=True, abrir_con_jarvis=True)) is False
+
+
+class Cupos(Programa):
+    """Contesta solo los modelos que no se han quedado sin cupo."""
+
+    def __init__(self, agotados: set[str]) -> None:
+        super().__init__()
+        self.agotados = agotados
+
+    def __call__(self, p: httpx.Request) -> httpx.Response:
+        self.peticiones.append(p)
+        if json.loads(p.content)["model"] in self.agotados:
+            return httpx.Response(429)
+        return httpx.Response(200, headers={"x-routed-via": "groq/x"}, content=CUERPO)
+
+
+@pytest.mark.parametrize(("agotados", "pedidos", "codigo"), [
+    (set(), ["gpt-oss-120b"], 200),
+    ({"gpt-oss-120b"}, ["gpt-oss-120b", "gpt-oss-20b"], 200),
+    ({"gpt-oss-120b", "gpt-oss-20b"}, ["gpt-oss-120b", "gpt-oss-20b"], 502),
+])
+def test_voz_prueba_los_modelos_por_orden(monkeypatch, tmp_path, agotados, pedidos, codigo):
+    p = Cupos(agotados)
+    monkeypatch.setattr(fl, "_cliente", lambda: httpx.AsyncClient(transport=httpx.MockTransport(p)))
+    monkeypatch.setattr(fl, "leer_clave", lambda nombre: CLAVE)
+    c = app(tmp_path, proveedores=["*"], voz=["gpt-oss-120b", "gpt-oss-20b"])
+    r = c.post(CHAT, json={**PIDE, "model": fl.VOZ, "voz": True})
+    assert r.status_code == codigo and [json.loads(x.content)["model"] for x in p.peticiones] == pedidos
+    assert codigo == 200 or "cupo" in r.json()["detail"]
+    assert all(nube.POR_VOZ in json.loads(x.content)["messages"][0]["content"] for x in p.peticiones)
+    assert c.get("/v1/jarvis/freellmapi").json()["hoy"] == 1  # una pregunta, aunque se intente con dos modelos
+
+
+def test_voz_solo_si_esta_configurada(programa, tmp_path):
+    pide = {**PIDE, "model": fl.VOZ}
+    assert app(tmp_path, proveedores=["*"]).post(CHAT, json=pide).status_code == 400
+    assert app(tmp_path, voz=["gpt-oss-120b"]).post(CHAT, json=pide).status_code == 400  # con lista de empresas, no
+    assert not programa.peticiones
+    assert app(tmp_path, proveedores=["*"]).get("/v1/jarvis/freellmapi").json()["voz"] is None
+    assert app(tmp_path, proveedores=["*"], voz=["a"]).get("/v1/jarvis/freellmapi").json()["voz"] == fl.VOZ
+
+
+def test_voz_con_el_programa_cerrado_no_insiste(programa, tmp_path):
+    programa.fallo = httpx.ConnectError("x")
+    r = app(tmp_path, proveedores=["*"], voz=["a", "b"]).post(CHAT, json={**PIDE, "model": fl.VOZ})
+    assert r.status_code == 502 and "no está abierto" in r.json()["detail"] and len(programa.peticiones) == 1

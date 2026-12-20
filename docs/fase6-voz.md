@@ -128,3 +128,21 @@ local. Se probó y se borró. Las diferencias de aciertos entre hilos son azar d
 | FreeLLMAPI (automático) | 3,0–3,5 s | 2,7 s |
 
 A cambio, con la nube el texto de lo que dices sale del PC y JARVIS no puede tocar archivos ni usar la memoria.
+
+## 8. Que piense antes de contestar (20-dic-2026)
+
+`scripts/comparar_pensar.py`: 10 preguntas con trampa, como si fueran habladas («¿qué día será dentro de cien días si hoy
+es jueves?», «¿cuántas erres tiene ferrocarril?»…).
+
+| Modelo | Aciertos | Segundos por respuesta |
+|---|---|---|
+| Local sin pensar (como estaba) | 4 de 10 | 0,7 |
+| Local pensando (`think`) | 10 de 10 | 24 (hasta 32) |
+| `gpt-oss-120b` en FreeLLMAPI (Groq) | 10 de 10 | 0,6 |
+| `gpt-oss-20b` en FreeLLMAPI (Groq) | 10 de 10 | 0,5 |
+| FreeLLMAPI automático | 7 de 10 | 3,0 |
+
+Desde entonces, al hablarle contesta `gpt-oss` en la nube aunque esté elegido el local (`docs/freellmapi.md` §2). Con
+`prueba_voz_web.py`: primera respuesta en 2,5 s (antes 9,6) y 7–8 de 8. Con FreeLLMAPI cerrado contesta el local en
+9,2 s. Si el local está sin cargar y queda poca RAM, la primera respuesta puede pasar del minuto (99 s con 1,8 GB libres).
+El cupo gratis de `gpt-oss-120b` se agota con unas 20 preguntas seguidas: entonces contesta `gpt-oss-20b`.
