@@ -8,6 +8,7 @@
     jarvisx auditoria [N] últimas N decisiones sobre herramientas (20)
     jarvisx voz           hablar con JARVIS por el micrófono (con `jarvisx serve` en marcha)
     jarvisx app           JARVIS en su propia ventana; arranca el servidor si hace falta
+    jarvisx bandeja       icono junto al reloj y atajo Ctrl+Alt+J para abrir JARVIS (--sin-ventana: solo el icono)
                           (--acceso-directo: pone el icono en el escritorio)
     jarvisx movil         usar JARVIS desde el móvil por Tailscale (activar, vincular, revocar…)
     jarvisx nube          Gemini en el chat, opcional (clave, quitar)
@@ -219,6 +220,12 @@ def main(argv: list[str] | None = None) -> None:
         from jarvis_ext import app
 
         app.main(argv[1:])
+        return
+
+    if argv[:1] == ["bandeja"]:
+        from jarvis_ext import bandeja
+
+        bandeja.main(argv[1:])
         return
 
     preparar(servidor=any(a in SERVIDORES for a in argv))

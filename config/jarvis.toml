@@ -80,3 +80,8 @@ abrir_con_jarvis = true
 # preguntas con trampa en ~1 s; el local sin pensar, 4 de 10). Si ninguno puede, contesta el local. Lo que dices sale del
 # PC como texto y en esas respuestas no usa herramientas ni memoria. Vacía ([]): la voz usa el modelo elegido.
 voz = ["gpt-oss-120b", "gpt-oss-20b"]
+
+[bandeja]
+# Icono junto al reloj (jarvisx bandeja). Este atajo abre JARVIS o lo trae al frente desde cualquier programa.
+# Ctrl, Alt, Mayús o Win + letra, número o F1–F12; vacío, sin atajo
+atajo = "Ctrl+Alt+J"

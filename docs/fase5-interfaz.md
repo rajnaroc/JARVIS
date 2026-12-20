@@ -131,6 +131,25 @@ Son variables del usuario de Windows y Ollama las lee al arrancar:
 [Environment]::SetEnvironmentVariable('OLLAMA_FLASH_ATTENTION','1','User'); [Environment]::SetEnvironmentVariable('OLLAMA_KV_CACHE_TYPE','q8_0','User')
 ```
 
-## 7. Roadmap
+## 7. Icono junto al reloj y atajo (20-dic-2026)
+
+`jarvisx bandeja` (`jarvis_ext/bandeja.py`) usa la API de Windows directamente con ctypes, sin librerías nuevas:
+`Shell_NotifyIconW` para el icono, `RegisterHotKey` para el atajo y una ventana oculta para recibir los mensajes. Al
+abrir lanza `jarvisx app` (la misma ventana de siempre, que arranca y para el servidor) o trae al frente la que haya,
+reconocida por la clase de Edge y el título «JARVIS» (o «… · JARVIS» si hay permisos pendientes).
+
+- Una sola copia, con un mutex. La segunda le pide a la primera que abra la ventana y le cede el permiso de ponerla
+  delante (`AllowSetForegroundWindow`); sin eso Windows la restauraba pero la dejaba detrás.
+- Si el atajo ya es de otro programa, no se rompe nada: el icono sigue y avisa con un globo.
+- Si el explorador de Windows se reinicia, el icono vuelve (`TaskbarCreated`).
+- Registro en `C:\Users\<tú>\.openjarvis\bandeja.log`.
+
+Pruebas: `tests/test_bandeja.py`, incluida una con el icono de verdad y el atajo Ctrl+Alt+Mayús+F11. En real se ha
+visto que pone el icono, abre la ventana con el servidor, registra Ctrl+Alt+J (otro proceso ya no puede), trae la
+ventana minimizada al frente desde una segunda copia y se quita bien. Pulsar Ctrl+Alt+J con el teclado de verdad
+falta por probar: las pulsaciones simuladas desde la sesión de pruebas no disparan ningún atajo de Windows, ni uno
+registrado por el propio proceso de prueba.
+
+## 8. Roadmap
 
 Al día en `docs/fase10-version-definitiva.md`, §5.

@@ -15,7 +15,7 @@ from pathlib import Path
 RAIZ_POR_DEFECTO = Path(__file__).resolve().parents[3]
 
 
-SECCIONES = ("pausa", "permisos", "voz", "automatizacion", "copias", "nube", "freellmapi")
+SECCIONES = ("pausa", "permisos", "voz", "automatizacion", "copias", "nube", "freellmapi", "bandeja")
 
 
 def raiz() -> Path:
@@ -131,6 +131,14 @@ class FreeLLMAPIConfig:
 
 
 @dataclass(slots=True)
+class BandejaConfig:
+    """Icono junto al reloj y atajo de teclado para abrir JARVIS desde cualquier sitio (ver bandeja.py)."""
+
+    # Ctrl, Alt, Mayús o Win (al menos Ctrl o Alt) + una letra, un número o F1–F12. Vacío: sin atajo
+    atajo: str = "Ctrl+Alt+J"
+
+
+@dataclass(slots=True)
 class JarvisConfig:
     pausa: PausaConfig = field(default_factory=PausaConfig)
     permisos: PermisosConfig = field(default_factory=PermisosConfig)
@@ -139,6 +147,7 @@ class JarvisConfig:
     copias: CopiasConfig = field(default_factory=CopiasConfig)
     nube: NubeConfig = field(default_factory=NubeConfig)
     freellmapi: FreeLLMAPIConfig = field(default_factory=FreeLLMAPIConfig)
+    bandeja: BandejaConfig = field(default_factory=BandejaConfig)
 
     @property
     def fichero_pausa_manual(self) -> Path:

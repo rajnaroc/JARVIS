@@ -3,7 +3,20 @@
 ## Abrirlo
 
 Doble clic en **JARVIS**, en el escritorio. La primera respuesta tarda unos 25 s, mientras carga el modelo; las
-siguientes, unos 6–9 s. Al cerrar la ventana se para todo.
+siguientes, unos 6–9 s. Al cerrar la ventana se para el servidor, pero el icono sigue junto al reloj para volver a
+abrirlo con un clic o con Ctrl+Alt+J.
+
+### Icono junto al reloj y Ctrl+Alt+J
+
+El acceso del escritorio (o `jarvisx bandeja`) pone el icono de JARVIS junto al reloj y abre la ventana. Desde ahí:
+
+- **Ctrl+Alt+J**, desde cualquier programa: abre JARVIS o, si ya está abierto, lo trae al frente.
+- **Clic** en el icono: lo mismo.
+- **Clic derecho**: si el servidor está en marcha o en pausa, y «Quitar el icono». Quitarlo no cierra JARVIS.
+
+Si otro programa ya usa Ctrl+Alt+J, el icono lo avisa con un globo. El atajo se cambia en `config/jarvis.toml`, sección
+`[bandeja]`. Admite Ctrl, Alt, Mayús o Win (con Ctrl o Alt al menos) más una letra, un número o F1–F12, y vacío lo quita.
+Con `--sin-ventana` solo pone el icono. Una segunda copia no pone otro icono: abre la ventana de la primera.
 
 De 23:00 a 07:00, mientras entrena FrankyCoach, JARVIS está en pausa y lo dice. No responde hasta que acabe.
 

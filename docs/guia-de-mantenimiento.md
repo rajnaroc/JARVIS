@@ -8,6 +8,7 @@ Las órdenes se escriben en PowerShell, en la carpeta de JARVIS. `jarvisx` es
 | Orden | Qué hace |
 |---|---|
 | `jarvisx app` | Abre la ventana (lo mismo que el icono) |
+| `jarvisx bandeja [--sin-ventana]` | Icono junto al reloj y atajo Ctrl+Alt+J para abrir JARVIS desde cualquier sitio |
 | `jarvisx inicio activar` / `desactivar` / `parar` | Arrancar con Windows, sin ventana. Dejarlo. Parar el servidor |
 | `jarvisx copia` | Copia de seguridad ahora |
 | `jarvisx copia listar` / `restaurar [ARCHIVO.zip]` | Ver las copias. Volver a una (la última si no dices cuál) |
@@ -78,6 +79,7 @@ cd jarvis_ext; ..\OpenJarvis\.venv\Scripts\python.exe -m pytest -q
 | No contesta y no está en pausa | Que Ollama esté abierto, y que `ollama list` muestre `qwen3.5:9b` |
 | El móvil no entra | Tailscale encendido en los dos, JARVIS en marcha y `jarvisx movil` |
 | Una tarea programada no se ha hecho | Su historial, en la web. Tras 3 fallos seguidos deja de lanzarse sola |
+| Ctrl+Alt+J no hace nada | Que el icono esté junto al reloj. Si otro programa usa el atajo, cámbialo en `[bandeja]`. Lo que pasa queda en `bandeja.log` |
 | No hay copias nuevas | Que exista el disco D:. El motivo queda en `servidor.log` |
 
 ## Quitar JARVIS
