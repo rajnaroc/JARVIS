@@ -13,6 +13,7 @@
     POST   /v1/jarvis/nube/chat       conversación con Gemini; no pasa por OpenJarvis
     GET    /v1/jarvis/freellmapi      lo mismo con FreeLLMAPI (ver freellmapi.py)
     POST   /v1/jarvis/freellmapi/chat
+    POST   /v1/jarvis/pensar          el modelo local piensa a fondo, sin herramientas (ver pensar.py)
     WS     /v1/jarvis/voz             escucha continua de la ventana (ver voz_web.py)
     POST   /v1/jarvis/vincular        cambia un código por una sesión
 """
@@ -28,7 +29,7 @@ from typing import Any
 import httpx
 import psutil
 
-from jarvis_ext import avisos, freellmapi, nube, remoto, voz_web
+from jarvis_ext import avisos, freellmapi, nube, pensar, remoto, voz_web
 from jarvis_ext.config import FreeLLMAPIConfig, NubeConfig, VozConfig
 from jarvis_ext.herramientas.sistema import leer_gpu
 from jarvis_ext.pausa import Guardia
@@ -162,6 +163,7 @@ def crear_router(guardia: Guardia, dispositivos: Any, nube_cfg: NubeConfig | Non
     libre_cfg = libre_cfg or FreeLLMAPIConfig()
     freellmapi.anadir_rutas(router, libre_cfg, nube.Contador(get_config_dir() / "freellmapi.json", libre_cfg.max_dia),
                             freellmapi.Bloqueo(get_config_dir() / "freellmapi-bloqueo.json"))
+    pensar.anadir_rutas(router, guardia)
     voz_web.anadir_rutas(router, voz_cfg or VozConfig(), guardia)
     remoto.anadir_rutas(router, dispositivos, avisos.en_segundo_plano)
     return router

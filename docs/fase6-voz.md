@@ -146,3 +146,25 @@ Desde entonces, al hablarle contesta `gpt-oss` en la nube aunque esté elegido e
 `prueba_voz_web.py`: primera respuesta en 2,5 s (antes 9,6) y 7–8 de 8. Con FreeLLMAPI cerrado contesta el local en
 9,2 s. Si el local está sin cargar y queda poca RAM, la primera respuesta puede pasar del minuto (99 s con 1,8 GB libres).
 El cupo gratis de `gpt-oss-120b` se agota con unas 20 preguntas seguidas: entonces contesta `gpt-oss-20b`.
+
+## 9. Botón «Pensar» en el chat escrito (20-dic-2026)
+
+Al medir, se vio que el chat escrito ya razona un poco: para decidir si usa una herramienta, el agente pide `think` con un
+tope de 2048 tókenes (`pausa.py`, `_con_precision`). Con las mismas 10 preguntas (`comparar_pensar.py jarvis:qwen3.5:9b`)
+acierta 8 de 10, en 11 s de media.
+
+Con el botón «Pensar» (junto a «Investigación a fondo»; se recuerda al cerrar), lo que escribes lo contesta primero un
+modelo de la nube que piensa, el mismo que al hablarle (`[freellmapi] voz`). Si no contesta, lo contesta el modelo local
+pensando a fondo, en `POST /v1/jarvis/pensar` (`jarvis_ext/pensar.py`). Esa ruta no usa el agente ni las herramientas, así
+que no puede tocar nada del PC. Usa la identidad de JARVIS, `think` y hasta 8192 tókenes. Mientras razona, manda un
+comentario SSE cada 10 s para que no se corte la conexión, y respeta la pausa nocturna.
+
+| Cómo contesta | Aciertos | Segundos |
+|---|---|---|
+| Chat normal | 8 de 10 | 11 de media, hasta 31 |
+| «Pensar» en local (`jarvis+:qwen3.5:9b`) | 9 de 10 | 12 de media, hasta 27 |
+| «Pensar» en la nube (`gpt-oss-120b`) | 10 de 10 | 0,7 |
+
+En la web (servidor de prueba): con FreeLLMAPI cerrado contestó el local pensando a fondo en 11 s. Con FreeLLMAPI abierto,
+`gpt-oss-120b` en 0,7 s, y solo le llegó la pregunta nueva. El local sigue fallando a veces las horas dichas con «menos
+cuarto»: en esa prueba leyó «nueve menos cuarto» como 9:45.

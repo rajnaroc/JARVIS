@@ -48,10 +48,15 @@ de contestar. Si ninguno contesta o FreeLLMAPI está cerrado, contesta el local,
 «Hablar con JARVIS» lo dice al pasar el ratón. Si eliges a mano un modelo de la nube, la voz usa ese. Para que la voz siga
 en el PC: `voz = []`.
 
+**Con el botón «Pensar»** del chat escrito (desde el 20-dic-2026): lo mismo para lo que escribes. Contestan esos mismos
+modelos y, si no pueden, el modelo local pensando a fondo (`docs/fase6-voz.md` §9). Mientras está activado, debajo de los
+botones aparece un aviso de que lo que escribes sale del PC. A la nube solo le llega el mensaje nuevo y lo que ya le
+preguntaste a ella, nunca lo que contestó el modelo local.
+
 ## 3. Ajustes y código
 
 `config\jarvis.toml`, `[freellmapi]`: `activa`, `proveedores` (nombres cortos de FreeLLMAPI, o `"*"`), `max_dia` (200)
-y `voz` (modelos para la voz, por orden; solo con `"*"`). Código: `jarvis_ext/freellmapi.py` (modelo `nube/freellmapi/voz`);
+y `voz` (modelos para la voz y el botón «Pensar», por orden; solo con `"*"`). Código: `jarvis_ext/freellmapi.py` (modelo `nube/freellmapi/voz`);
 en la web, `lib/nube.ts` (`conRespaldo`), `InputArea.tsx` y `CommandPalette.tsx` (parche 0002).
 
 ## 4. Pruebas

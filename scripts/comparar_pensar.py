@@ -1,8 +1,10 @@
 """Compara respuestas por voz pensando y sin pensar: aciertos y segundos. Habla con Ollama directamente.
 
-    python scripts/comparar_pensar.py [modelo ...]      # p. ej. qwen3.5:9b o nube:gpt-oss-120b
+    python scripts/comparar_pensar.py [modelo ...]      # p. ej. qwen3.5:9b, nube:gpt-oss-120b o jarvis:qwen3.5:9b
 
-Los «nube:» van por FreeLLMAPI (tiene que estar abierto): las preguntas salen del PC.
+Los «nube:» van por FreeLLMAPI (tiene que estar abierto): las preguntas salen del PC. Los «jarvis:» van por el
+servidor de JARVIS como el chat escrito (JARVIS_PUERTO, 8000 si no se dice), con su agente y sus herramientas;
+«jarvis+:» igual, pero con el botón «Pensar» pulsado.
 """
 
 from __future__ import annotations
@@ -42,9 +44,34 @@ def nube(modelo: str, texto: str) -> tuple[str, float, int]:
             (d.get("usage") or {}).get("completion_tokens", 0))
 
 
+def jarvis(modelo: str, texto: str, pensar: bool) -> tuple[str, float, int]:
+    import os
+
+    base = f"http://127.0.0.1:{os.environ.get('JARVIS_PUERTO', '8000')}"
+    cuerpo = {"model": modelo, "stream": False, "messages": [{"role": "user", "content": texto}]}
+    t = time.perf_counter()
+    if not pensar:
+        with urllib.request.urlopen(urllib.request.Request(f"{base}/v1/chat/completions", json.dumps(cuerpo).encode(),
+                                                           {"Content-Type": "application/json"}), timeout=300) as r:
+            d = json.load(r)
+        return ((d["choices"][0]["message"].get("content") or "").strip(), time.perf_counter() - t,
+                (d.get("usage") or {}).get("completion_tokens", 0))
+    partes = []  # /v1/jarvis/pensar siempre contesta a trozos, como la nube
+    with urllib.request.urlopen(urllib.request.Request(f"{base}/v1/jarvis/pensar", json.dumps(cuerpo).encode(),
+                                                       {"Content-Type": "application/json"}), timeout=600) as r:
+        for linea in r:
+            linea = linea.decode().strip()
+            if linea.startswith("data: {"):
+                for e in json.loads(linea[6:])["choices"]:
+                    partes.append((e.get("delta") or {}).get("content") or "")
+    return "".join(partes).strip(), time.perf_counter() - t, 0
+
+
 def preguntar(modelo: str, texto: str, pensar: bool) -> tuple[str, float, int]:
     if modelo.startswith("nube:"):
         return nube(modelo[5:], texto)
+    if modelo.startswith(("jarvis:", "jarvis+:")):
+        return jarvis(modelo.split(":", 1)[1], texto, modelo.startswith("jarvis+:"))
     cuerpo = {"model": modelo, "stream": False, "think": pensar, "keep_alive": "10m",
               "options": {"temperature": 0.2, "num_predict": 3000},
               "messages": [{"role": "system", "content": SISTEMA}, {"role": "user", "content": texto}]}
@@ -58,7 +85,7 @@ def preguntar(modelo: str, texto: str, pensar: bool) -> tuple[str, float, int]:
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
     for modelo in sys.argv[1:] or ["qwen3.5:9b"]:
-        local = not modelo.startswith("nube:")
+        local = not modelo.startswith(("nube:", "jarvis:", "jarvis+:"))
         if local:
             preguntar(modelo, "Hola", False)  # carga el modelo
         for pensar in (False, True) if local else (False,):
