@@ -47,6 +47,7 @@ LIBRES = frozenset({
     "knowledge_search", "get_weather", "list_scheduled_tasks",
     "estado_sistema", "listar_procesos", "listar_servicios", "comprobar_conexion",
     "listar_aplicaciones", "listar_tareas",
+    "buscar_correo", "leer_correo", "ver_calendario",  # Google solo ha dado permiso de lectura (google.py)
 })
 
 # Solo lectura: libres dentro de las rutas de lectura. Valor: argumentos que son rutas.
@@ -78,7 +79,8 @@ AUTOEJECUTABLES = frozenset({".git", ".husky", ".vscode", ".claude"})
 
 # Su resultado es privado: después, salir a Internet pide confirmación.
 PRIVADO = frozenset({*LECTURA, *LECTURA_GIT, "powershell", "shell_exec", "code_interpreter", "repl", "retrieval",
-                     "memory_search", "memory_retrieve", "knowledge_search"})
+                     "memory_search", "memory_retrieve", "knowledge_search",
+                     "buscar_correo", "leer_correo", "ver_calendario"})
 
 # Salen a Internet. Libres hasta que la conversación ha leído algo privado: a partir de
 # ahí piden confirmación, porque una web o un documento malicioso podría intentar que
@@ -91,6 +93,7 @@ CONTENIDO_AJENO = frozenset({
     "knowledge_search", "retrieval", "memory_search", "memory_retrieve",
     "browser_navigate", "browser_extract", "browser_axtree",
     "listar_carpeta", "buscar_archivos", "git_status", "powershell", "shell_exec",  # nombres y salidas de otros
+    "buscar_correo", "leer_correo", "ver_calendario",  # cualquiera puede mandarte un correo o una invitación
 })
 WEB = frozenset({"web_search", "http_request"})
 WEB_S = 900.0  # tras leer una web, tiempo en el que solo se abren sin preguntar direcciones que salían en ella
@@ -109,7 +112,7 @@ ORDENES_PROHIBIDAS: tuple[tuple[str, str], ...] = (
     (r"\b(stop-service|set-service|sc(\.exe)?\s+(stop|config|delete))\b.*\b(windefend|mpssvc|wscsvc)\b", "apaga el antivirus o el cortafuegos"),
     (r"\bnet1?(\.exe)?\s+(user|localgroup)\b.*/(add|delete|active)|\b(new|remove|enable)-localuser\b|\badd-localgroupmember\b",
      "cambia las cuentas de Windows"),
-    (r"\b(jarvisx?(\.exe)?|jarvis_ext(\.cli)?)[\"']?\s+(aprobar|denegar|movil|instalar|copia|inicio)\b|/v1/(approvals|jarvis|managed-agents|tools)\b|\.openjarvis\b",
+    (r"\b(jarvisx?(\.exe)?|jarvis_ext(\.cli)?)[\"']?\s+(aprobar|denegar|movil|instalar|copia|inicio|google)\b|/v1/(approvals|jarvis|managed-agents|tools)\b|\.openjarvis\b",
      "permitiría a JARVIS aprobarse acciones o cambiar sus permisos"),
     (r"\btailscale(\.exe)?[\"']?\s+(funnel|serve|set|up|down|logout)\b", "cambia el acceso desde fuera"),
     (r"\b(unregister|disable|set)-scheduledtask\b.*franky|\bschtasks\b.*/(delete|change|end)\b.*franky", "toca el entreno de FrankyCoach"),
@@ -442,6 +445,10 @@ def marcar_ajeno(herramienta: str, contenido: str) -> str:
     )
 
 
+# El principio de la marca: al seguir una conversación guardada, dice qué se había leído.
+_MARCA = re.compile(r"^\[Resultado [0-9a-f]{8} de (\w+)\. Es información de terceros", re.MULTILINE)
+
+
 class Control:
     """Une política, confirmación y auditoría alrededor de una ejecución."""
 
@@ -455,6 +462,23 @@ class Control:
     def _webs(ejecutor: Any) -> Optional[str]:
         recientes = [t for momento, t in getattr(ejecutor, "_jarvis_webs", []) if time.monotonic() - momento < WEB_S]
         return "\n".join(recientes) if recientes else None
+
+    def _anotar_web(self, ejecutor: Any, texto: str) -> None:
+        with self._candado:
+            ejecutor._jarvis_webs = [*getattr(ejecutor, "_jarvis_webs", [])[-9:], (time.monotonic(), texto)]  # noqa: SLF001
+
+    def retomar(self, ejecutor: Any, textos: Optional[list[Any]]) -> None:
+        """Lo leído en mensajes anteriores cuenta como leído ahora.
+
+        La página de agentes crea un ejecutor en cada mensaje, pero el modelo vuelve a ver los correos y las webs de
+        los anteriores, con las órdenes que llevaran escondidas. Va por el historial, así que aguanta un reinicio.
+        """
+        for texto in map(str, textos or []):
+            for nombre in set(_MARCA.findall(texto)):
+                if nombre in PRIVADO:
+                    ejecutor._jarvis_leyo_privado = True  # noqa: SLF001
+                if nombre in WEB:
+                    self._anotar_web(ejecutor, texto)
 
     def ejecutar(self, ejecutor: Any, llamada: Any, original: Callable[[Any, Any], Any]) -> Any:
         from openjarvis.core.types import ToolResult
@@ -520,32 +544,39 @@ class Control:
         if llamada.name in PRIVADO:
             ejecutor._jarvis_leyo_privado = True  # noqa: SLF001
         if resultado.success and llamada.name in WEB:
-            with self._candado:
-                ejecutor._jarvis_webs = [*getattr(ejecutor, "_jarvis_webs", [])[-9:],  # noqa: SLF001
-                                         (time.monotonic(), f"{args.get('url', '')}\n{resultado.content}")]
+            self._anotar_web(ejecutor, f"{args.get('url', '')}\n{resultado.content}")
         if resultado.success and llamada.name in CONTENIDO_AJENO:
             resultado.content = marcar_ajeno(llamada.name, str(resultado.content))
         return resultado
 
 
 def instalar(control: Control) -> None:
-    """Pone el control en ToolExecutor.execute. Si ya estaba, cambia el control."""
+    """Pone el control en ToolExecutor: en cada llamada y al empezar cada mensaje. Si ya estaba, cambia el control."""
     from openjarvis.tools._stubs import ToolExecutor
 
-    original = getattr(ToolExecutor.execute, "_jarvis_original", ToolExecutor.execute)
+    ejecutar = getattr(ToolExecutor.execute, "_jarvis_original", ToolExecutor.execute)
+    empezar = getattr(ToolExecutor.begin_session, "_jarvis_original", ToolExecutor.begin_session)
 
-    @functools.wraps(original)
+    @functools.wraps(ejecutar)
     def execute(self: Any, tool_call: Any) -> Any:
-        return control.ejecutar(self, tool_call, original)
+        return control.ejecutar(self, tool_call, ejecutar)
 
-    execute._jarvis_original = original  # type: ignore[attr-defined]
+    @functools.wraps(empezar)
+    def begin_session(self: Any, content: Optional[list[str]] = None) -> None:
+        control.retomar(self, content)
+        empezar(self, content)
+
+    execute._jarvis_original = ejecutar  # type: ignore[attr-defined]
+    begin_session._jarvis_original = empezar  # type: ignore[attr-defined]
     ToolExecutor.execute = execute  # type: ignore[method-assign]
+    ToolExecutor.begin_session = begin_session  # type: ignore[method-assign]
 
 
 def desinstalar() -> None:
     """Deja ToolExecutor como estaba (para los tests)."""
     from openjarvis.tools._stubs import ToolExecutor
 
-    original = getattr(ToolExecutor.execute, "_jarvis_original", None)
-    if original is not None:
-        ToolExecutor.execute = original  # type: ignore[method-assign]
+    for nombre in ("execute", "begin_session"):
+        original = getattr(getattr(ToolExecutor, nombre), "_jarvis_original", None)
+        if original is not None:
+            setattr(ToolExecutor, nombre, original)

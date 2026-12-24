@@ -13,6 +13,7 @@
     jarvisx movil         usar JARVIS desde el móvil por Tailscale (activar, vincular, revocar…)
     jarvisx nube          Gemini en el chat, opcional (clave, quitar)
     jarvisx freellmapi    modelos gratis de varias empresas, opcional (clave, quitar, desbloquear)
+    jarvisx google        correo y calendario de Google, solo lectura (conectar, quitar)
     jarvisx copia         copia de seguridad ahora (listar, restaurar)
     jarvisx inicio        arrancar con Windows en segundo plano (activar, desactivar, parar)
     jarvisx <otra cosa>   igual que `jarvis <otra cosa>` (chat, ask, serve, doctor...),
@@ -202,6 +203,12 @@ def main(argv: list[str] | None = None) -> None:
         from jarvis_ext import nube
 
         nube.main(jconfig.cargar().nube, argv[1:])
+        return
+
+    if argv[:1] == ["google"]:
+        from jarvis_ext import google
+
+        google.main(argv[1:])
         return
 
     if argv[:1] == ["copia"]:

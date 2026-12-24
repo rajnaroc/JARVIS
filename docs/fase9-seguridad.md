@@ -17,6 +17,7 @@ test.
 | Se podían crear agentes de OpenJarvis que lanzan programas sin pasar por los permisos | Lista cerrada de 9 agentes que sí pasan |
 | OpenJarvis busca modelos en varios puertos locales: tomó otro JARVIS abierto por un motor y le mandaba conversaciones | Solo Ollama |
 | Las cabeceras de una petición web podían llevar variables de entorno, que pueden contener claves | Denegado |
+| En «Agentes», cada mensaje olvidaba que en los anteriores se había leído algo privado o una web, aunque el modelo volvía a verlo (encontrado el 24-dic-2026, al añadir el correo) | Se mira en el historial de la conversación, así que cuenta también después de reiniciar |
 
 Lo nuevo está en `blindaje.py` y `permisos.py`.
 
@@ -49,7 +50,10 @@ Con un JARVIS abierto, `prueba_permisos.py` se lanza con `JARVIS_PUERTO` y `OPEN
 - Cualquier programa que corra con tu usuario puede usar la API local y los archivos de JARVIS.
 - Un dominio que cambie de dirección entre la comprobación y la descarga podría alcanzar otro aparato de casa. A la API
   de JARVIS no, porque rechaza nombres ajenos.
-- Tras leer un archivo, las búsquedas web piden permiso hasta reiniciar JARVIS: es más molesto, pero más seguro.
+- Tras leer un archivo o un correo, las búsquedas web piden permiso hasta reiniciar JARVIS; en «Agentes», mientras siga en
+  esa conversación. Es más molesto, pero más seguro.
+- Una tarea programada empieza de cero cada vez, pero ve la primera frase (200 caracteres como mucho) de lo que contestó la
+  anterior. Si leyó correos o archivos, esa frase puede llevar algo de ellos, y ahí salir a Internet no pide permiso.
 
 ## 5. Roadmap
 

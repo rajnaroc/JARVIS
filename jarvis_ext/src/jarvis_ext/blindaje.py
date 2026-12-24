@@ -4,6 +4,7 @@
 - Solo los agentes que usan las herramientas a través de los permisos. Otros lanzan programas o código por su cuenta.
 - Solo se buscan modelos en Ollama. OpenJarvis prueba también otros puertos locales y mandaría conversaciones a
   cualquier programa que conteste en ellos, incluido otro JARVIS abierto en el 8000.
+- El acceso a Google de la página «Conexiones» solo puede pedir lectura del correo y del calendario.
 - Indexar documentos por la API solo alcanza las carpetas de lectura autorizadas.
 """
 
@@ -15,6 +16,8 @@ import unicodedata
 from fnmatch import fnmatchcase
 from pathlib import PurePath, PureWindowsPath
 from typing import Any
+
+from jarvis_ext.google import PERMISOS as PERMISOS_GOOGLE
 
 # Agentes cuyas herramientas pasan todas por ToolExecutor, y por tanto por permisos.py.
 AGENTES = frozenset({
@@ -95,6 +98,11 @@ def instalar(lectura: list[str], *, solo_ollama: bool = True) -> None:
     AgentRegistry.get = classmethod(get)  # type: ignore[method-assign]
     AgentRegistry.contains = classmethod(lambda cls, key: key in AGENTES and base.contains(key))  # type: ignore[method-assign]
     AgentRegistry.keys = classmethod(lambda cls: tuple(k for k in base.keys() if k in AGENTES))  # type: ignore[method-assign]
+
+    # OpenJarvis pide permiso para modificar el correo y el calendario. La lista es la misma en todos sus conectores.
+    from openjarvis.connectors import oauth
+
+    oauth.GOOGLE_ALL_SCOPES[:] = PERMISOS_GOOGLE
 
     if solo_ollama:
         # Solo se filtra la lista, que es lo que recorre la búsqueda: pedir otro motor por su nombre sigue valiendo.

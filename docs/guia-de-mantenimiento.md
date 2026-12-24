@@ -15,6 +15,7 @@ Las órdenes se escriben en PowerShell, en la carpeta de JARVIS. `jarvisx` es
 | `jarvisx pausa` | Si está en pausa y por qué |
 | `jarvisx pendientes`, `aprobar ID`, `denegar ID` | Contestar peticiones sin la web |
 | `jarvisx auditoria [N]` | Últimas decisiones, y si alguien ha tocado el registro |
+| `jarvisx google`, `conectar`, `quitar` | Correo y calendario de Google, solo lectura ([guía](google.md)) |
 | `jarvisx movil` | Acceso desde el móvil |
 
 ## Copias de seguridad
@@ -80,6 +81,7 @@ cd jarvis_ext; ..\OpenJarvis\.venv\Scripts\python.exe -m pytest -q
 | El móvil no entra | Tailscale encendido en los dos, JARVIS en marcha y `jarvisx movil` |
 | Una tarea programada no se ha hecho | Su historial, en la web. Tras 3 fallos seguidos deja de lanzarse sola |
 | Ctrl+Alt+J no hace nada | Que el icono esté junto al reloj. Si otro programa usa el atajo, cámbialo en `[bandeja]`. Lo que pasa queda en `bandeja.log` |
+| Dice que el permiso de Google ha caducado | `jarvisx google conectar`. Si pasa cada 7 días, la aplicación sigue «En pruebas»: [guía](google.md), paso 4 |
 | No hay copias nuevas | Que exista el disco D:. El motivo queda en `servidor.log` |
 
 ## Quitar JARVIS

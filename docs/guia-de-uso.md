@@ -27,6 +27,7 @@ De 23:00 a 07:00, mientras entrena FrankyCoach, JARVIS está en pausa y lo dice.
 | «¿Cuánta memoria libre tengo?», «¿qué programas consumen más?» | No |
 | «Busca el PDF de la factura en Descargas y resúmelo» | No |
 | «Busca en Internet…» | No, salvo que antes haya leído algo tuyo |
+| «¿Qué tengo mañana?», «¿tengo correos nuevos?» ([conectarlo antes](google.md)) | No |
 | «Abre Spotify» | No. Con otras aplicaciones, sí |
 | «Crea un archivo con esta lista», «mueve esto a Documentos» | Sí |
 | «Ejecuta esta orden» | Sí |
