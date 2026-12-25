@@ -1,8 +1,8 @@
 """JARVIS como aplicación de escritorio: `jarvisx app`.
 
 Abre la web de JARVIS en una ventana propia de Edge, sin pestañas ni barra de direcciones. Si el servidor no está en marcha
-lo arranca, y lo para al cerrar la ventana, salvo que haga falta: porque hay recordatorios o tareas esperando su hora, o
-porque «Jarvis» está escuchando. Entonces lo para cuando ya no quede nada de eso. Si ya estaba en marcha, lo deja como estaba.
+lo arranca, y lo para al cerrar la ventana, salvo que haga falta: porque hay recordatorios o tareas esperando su hora,
+porque está programando o porque «Jarvis» está escuchando. Entonces lo para cuando ya no quede nada de eso. Si ya estaba en marcha, lo deja como estaba.
 
 No se usa la aplicación Tauri de OpenJarvis porque arranca `jarvis serve`, que no pasa por los permisos,
 la pausa ni las herramientas de JARVIS.
@@ -113,13 +113,14 @@ def esperar_cierre(perfil: Path, margen_s: float = 4.0) -> None:
 
 
 def pendientes(url: str = URL, espera_s: float = 10) -> int | None:
-    """Cuántos recordatorios y tareas esperan su hora. None si el servidor no contesta."""
+    """Cuántos recordatorios y tareas esperan su hora, y si está programando. None si el servidor no contesta."""
     try:
         with urllib.request.urlopen(f"{url}/v1/jarvis/tareas", timeout=espera_s) as r:
             d = json.load(r)
     except (OSError, ValueError):
         return None
-    return len(d.get("recordatorios") or []) + sum(1 for t in d.get("tareas") or [] if t.get("proxima"))
+    return (len(d.get("recordatorios") or []) + sum(1 for t in d.get("tareas") or [] if t.get("proxima"))
+            + bool(d.get("programando")))
 
 
 def voz_en_marcha() -> bool:
@@ -145,8 +146,9 @@ def cuidar(servidor: subprocess.Popen[bytes], perfil: Path, cada_s: float = 5.0)
             return
         if esperan and not avisado:
             avisado = True
-            que = "1 aviso pendiente" if esperan == 1 else f"{esperan} avisos pendientes"
-            avisos.en_segundo_plano("sigo en marcha", f"Tienes {que}. Para cerrarme del todo, clic derecho en mi icono.")
+            que = "Me queda 1 cosa pendiente" if esperan == 1 else f"Me quedan {esperan} cosas pendientes"
+            avisos.en_segundo_plano("sigo en marcha", f"{que}: avisos, tareas o algo que estoy programando. Para cerrarme del "
+                                                      "todo, clic derecho en mi icono.")
         time.sleep(cada_s)
 
 

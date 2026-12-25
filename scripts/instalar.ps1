@@ -3,11 +3,12 @@
 #   powershell -ExecutionPolicy Bypass -File scripts\instalar.ps1
 #
 # -SinModelo   no descarga el modelo (6,6 GB)
+# -SinProgramar no descarga OpenCode (131 MB), que es quien escribe el código en «Programar»
 # -SinAcceso   no pone el icono en el escritorio
 # -SinEntorno  no cambia las variables de usuario de Ollama
 #
 # No instala programas: si falta alguno, dice cuál y con qué orden se instala.
-param([switch]$SinModelo, [switch]$SinAcceso, [switch]$SinEntorno)
+param([switch]$SinModelo, [switch]$SinProgramar, [switch]$SinAcceso, [switch]$SinEntorno)
 $ErrorActionPreference = 'Stop'
 
 $raiz = Split-Path $PSScriptRoot -Parent
@@ -18,6 +19,8 @@ $COMMIT = '5d8352a'
 $MODELO = 'qwen3.5:9b'
 $VOZ = 'es_ES-davefx-medium'
 $VOZ_SHA = 'd2c9224e122321aac3c33343957fff4d0f465226cb74c66b0f520ca3f8c0dd07'
+$OPENCODE = '2.6.7'  # la misma que VERSION en jarvis_ext\src\jarvis_ext\programar\motor.py
+$OPENCODE_SHA = 'f0714eb89b2dc8390b75f1a739f7ac6bd1a873b046db6673672dd9d8d939f1c2'
 
 # Todo dentro de la carpeta de JARVIS: no toca el Python del sistema.
 if (-not $env:UV_CACHE_DIR) { $env:UV_CACHE_DIR = Join-Path $raiz '.uv\cache' }
@@ -97,10 +100,26 @@ foreach ($f in "$VOZ.onnx", "$VOZ.onnx.json") {
     Move-Item "$final.tmp" $final
 }
 
-# --- 5. Web ---
+# --- 5. OpenCode, para «Programar» ---
+$codigo = Join-Path $raiz ".uv\opencode\$OPENCODE"
+if (-not $SinProgramar -and -not (Test-Path (Join-Path $codigo 'opencode.exe'))) {
+    New-Item -ItemType Directory -Force $codigo | Out-Null
+    $zip = Join-Path $codigo 'opencode.zip'
+    Invoke-Paso "OpenCode $OPENCODE" {
+        curl.exe -fsSL -o $zip "https://github.com/anomalyco/opencode/releases/download/v$OPENCODE/opencode-windows-x64.zip"
+    }
+    if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $OPENCODE_SHA) {
+        Remove-Item $zip
+        throw 'El OpenCode descargado no es el esperado (SHA-256 distinto)'
+    }
+    Expand-Archive $zip $codigo -Force
+    Remove-Item $zip
+}
+
+# --- 6. Web ---
 Invoke-Paso 'Web' { powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'compilar_web.ps1') }
 
-# --- 6. Modelo ---
+# --- 7. Modelo ---
 if (-not $SinEntorno) {
     foreach ($v in @(@('OLLAMA_FLASH_ATTENTION', '1'), @('OLLAMA_KV_CACHE_TYPE', 'q8_0'))) {
         if ([Environment]::GetEnvironmentVariable($v[0], 'User') -ne $v[1]) {
@@ -115,9 +134,10 @@ if (-not $SinModelo) {
     Invoke-Paso "Modelo $MODELO" { ollama pull $MODELO }
 }
 
-# --- 7. Comprobar ---
+# --- 8. Comprobar ---
 Push-Location (Join-Path $raiz 'jarvis_ext')
-try { Invoke-Paso 'Pruebas' { & $py -m pytest -q -p no:cacheprovider --tb=short } } finally { Pop-Location }
+# De las que usan OpenCode, solo la que hace un encargo entero: el resto son dos minutos más
+try { Invoke-Paso 'Pruebas' { & $py -m pytest -q -p no:cacheprovider --tb=short -k 'not test_programar_encargos or principio' } } finally { Pop-Location }
 if (-not $SinAcceso) { Invoke-Paso 'Icono en el escritorio' { & $jarvisx app --acceso-directo } }
 
 $rutas = & $py -c "from jarvis_ext import config; c = config.cargar(); print('\n'.join([*c.permisos.rutas_lectura, *c.permisos.rutas_escritura]))"

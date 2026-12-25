@@ -71,6 +71,16 @@ class Testigo:
         if self.cancelada:
             raise EjecucionCancelada(f"Cancelada: {self.motivo}")
 
+    @contextlib.contextmanager
+    def sin_contar(self) -> Iterator[None]:
+        """Lo que se espera a una persona no gasta su tiempo."""
+        empieza = self._reloj()
+        try:
+            yield
+        finally:
+            if self._limite is not None:
+                self._limite += self._reloj() - empieza
+
     def dormir(self, segundos: float) -> None:
         """Como time.sleep, pero se despierta si la cancelan."""
         fin = self._reloj() + segundos

@@ -53,6 +53,9 @@ modelos y, si no pueden, el modelo local pensando a fondo (`docs/fase6-voz.md` �
 caja aparece en ámbar un aviso de que lo que escribes sale del PC. A la nube solo le llega el mensaje nuevo y lo que ya le
 preguntaste a ella, nunca lo que contestó el modelo local.
 
+**En «Programar»** (desde el 25-dic-2026, decidido por el usuario): lo que pides y los archivos del proyecto que lea el modelo.
+Tiene su propia lista de modelos y sus propios topes ([programar.md](programar.md)).
+
 ## 3. Ajustes y código
 
 `config\jarvis.toml`, `[freellmapi]`: `activa`, `proveedores` (nombres cortos de FreeLLMAPI, o `"*"`), `max_dia` (200)

@@ -34,7 +34,7 @@ def e(tmp_path):
             return TestClient(self.app, base_url=f"https://{host}", headers=cabeceras, client=(ip, 5))
 
         def local(self, **k):
-            return self.cliente("localhost", {}, **k)
+            return self.cliente("localhost:8000", {}, **k)
 
         def vinculado(self):
             c = self.cliente()
@@ -72,9 +72,17 @@ def test_este_pc_entra_como_siempre(e) -> None:
     assert e.local().post("/v1/approvals/1/approve", headers={"origin": "http://localhost:8000"}).status_code == 200
 
 
-@pytest.mark.parametrize("origen", ["https://mala.example", "null", "http://localhost.mala.example", "http://pc.red.ts.net"])
-def test_otra_pagina_no_puede_aprobar(e, origen) -> None:
+@pytest.mark.parametrize("origen", ["https://mala.example", "null", "http://localhost.mala.example", "http://pc.red.ts.net",
+                                    "http://localhost:5173", "http://127.0.0.1:18001", "http://localhost"])
+def test_otra_pagina_no_puede_aprobar_ni_leer(e, origen) -> None:
+    """Tampoco la web de un proyecto en pruebas, que está en otro puerto de este PC."""
     assert e.local().post("/v1/approvals/1/approve", headers={"origin": origen}).status_code == 403
+    assert e.local().get("/v1/jarvis/recuerdos", headers={"origin": origen}).status_code == 403
+
+
+def test_formulario_de_otra_pagina_sin_origen(e) -> None:
+    for sitio, codigo in (("cross-site", 403), ("same-site", 403), ("same-origin", 200), ("none", 200)):
+        assert e.local().post("/v1/x", headers={"sec-fetch-site": sitio}).status_code == codigo, sitio
 
 
 def test_dominio_que_apunta_a_este_pc(e) -> None:
@@ -182,8 +190,8 @@ def test_un_dispositivo_solo_se_gestiona_a_si_mismo(e) -> None:
 
 @pytest.mark.parametrize(("quien", "host", "origen", "entra"), [
     ("vinculado", PC, f"https://{PC}", True), ("vinculado", PC, "https://mala.example", False),
-    ("cliente", PC, f"https://{PC}", False), ("local", "localhost", "http://localhost:8000", True),
-    ("local", "localhost", "https://mala.example", False)])
+    ("cliente", PC, f"https://{PC}", False), ("local", "localhost:8000", "http://localhost:8000", True),
+    ("local", "localhost:8000", "https://mala.example", False), ("local", "localhost:8000", "http://localhost:5173", False)])
 def test_websocket(e, quien, host, origen, entra) -> None:
     c = getattr(e, quien)()
     conectar = c.websocket_connect(f"wss://{host}/v1/ws", headers={"origin": origen})

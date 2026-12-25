@@ -64,6 +64,24 @@ class Cerrado(ErrorNube):
     """El programa no está abierto: no vale la pena probar otro modelo."""
 
 
+class Rechazo(ErrorNube):
+    """Ese modelo no ha podido. `espera_s`: cuándo dice FreeLLMAPI que vuelve, si lo dice."""
+
+    def __init__(self, texto: str, codigo: int, espera_s: float | None = None) -> None:
+        super().__init__(texto)
+        self.codigo, self.espera_s = codigo, espera_s
+
+
+_VUELVE = re.compile(r"back in about (\d+) (second|minute|hour)")
+
+
+def _cuando_vuelve(r: httpx.Response) -> float | None:
+    if r.headers.get("retry-after", "").isdigit():
+        return float(r.headers["retry-after"])
+    m = _VUELVE.search(r.text[:2000])
+    return float(m[1]) * {"second": 1, "minute": 60, "hour": 3600}[m[2]] if m else None
+
+
 def _cliente() -> httpx.AsyncClient:
     return httpx.AsyncClient(timeout=httpx.Timeout(ESPERA_S, connect=5), trust_env=False)
 
@@ -185,18 +203,19 @@ def explicar(codigo: int, modelo: str = PERFIL) -> str:
     return f"FreeLLMAPI no ha podido responder (error {codigo}). Prueba en un rato o usa el modelo local."
 
 
-async def abrir(p: Peticion, modelo: str, clave: str, permitidas: list[str],
+async def abrir(peticion: dict[str, Any], clave: str, permitidas: list[str],
                 bloqueo: Bloqueo) -> tuple[httpx.AsyncClient, httpx.Response]:
     """Conecta, y mira a quién le ha llegado antes de enseñar nada."""
     cliente = _cliente()
     try:
         r = await cliente.send(cliente.build_request(
-            "POST", f"{API}/chat/completions", json=cuerpo(p, modelo), headers={"Authorization": f"Bearer {clave}"}), stream=True)
+            "POST", f"{API}/chat/completions", json=peticion, headers={"Authorization": f"Bearer {clave}"}), stream=True)
         if TODAS not in permitidas and (malas := [e for e in empresas_de(r) if e not in permitidas]):
             bloqueo.poner(malas)
             raise ErrorNube(_aviso(malas))
         if r.status_code != 200:
-            raise ErrorNube(explicar(r.status_code, modelo))
+            await r.aread()
+            raise Rechazo(explicar(r.status_code, str(peticion["model"])), r.status_code, _cuando_vuelve(r))
         return cliente, r
     except httpx.ConnectError:
         await cliente.aclose()
@@ -261,7 +280,7 @@ def anadir_rutas(router: Any, cfg: FreeLLMAPIConfig, contador: Contador, bloqueo
             raise HTTPException(502, str(exc)) from None
         for i, modelo in enumerate(modelos):
             try:
-                cliente, r = await abrir(p, modelo, clave, cfg.proveedores, bloqueo)
+                cliente, r = await abrir(cuerpo(p, modelo), clave, cfg.proveedores, bloqueo)
                 break
             except ErrorNube as exc:
                 if i == len(modelos) - 1 or isinstance(exc, Cerrado):

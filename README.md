@@ -2,11 +2,12 @@
 
 Asistente personal que funciona entero en este ordenador: chat, voz, fotos y pantalla, archivos, aplicaciones, terminal,
 búsquedas, recordatorios, tareas programadas, música y acceso desde el móvil. Está hecho sobre [OpenJarvis](https://github.com/open-jarvis/OpenJarvis),
-con permisos propios: todo lo que cambia algo te pide un sí.
+con permisos propios: todo lo que cambia algo te pide un sí. También hace webs y programas, con modelos gratis de Internet.
 
 | Quiero… | Está en |
 |---|---|
 | Usarlo | [docs/guia-de-uso.md](docs/guia-de-uso.md) |
+| Que haga una web o un programa, o cambie uno tuyo | [docs/programar.md](docs/programar.md) |
 | Que mire una foto o tu pantalla | [docs/imagenes.md](docs/imagenes.md) |
 | Instalarlo, actualizarlo, copias de seguridad, arreglarlo si falla | [docs/guia-de-mantenimiento.md](docs/guia-de-mantenimiento.md) |
 | Saber qué protege y qué no | [docs/fase9-seguridad.md](docs/fase9-seguridad.md) |

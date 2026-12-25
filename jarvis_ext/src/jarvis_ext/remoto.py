@@ -254,13 +254,17 @@ def _clave(cabeceras: dict[str, str]) -> str:
     return galletas[COOKIE].value if COOKIE in galletas else ""
 
 
-def _origen_ajeno(cabeceras: dict[str, str], validos: frozenset[str]) -> bool:
-    """Otra página abierta en el navegador no puede dar órdenes a JARVIS."""
+def _origen_ajeno(cabeceras: dict[str, str], cambia: bool) -> bool:
+    """Otra página abierta en el navegador no puede dar órdenes a JARVIS ni leer lo que contesta.
+
+    Se compara también el puerto: la web de un proyecto en pruebas (localhost:5173) es otra página, aunque esté en este PC.
+    """
     origen = cabeceras.get("origin")
     if origen is None:
-        return cabeceras.get("sec-fetch-site") == "cross-site"
+        return cambia and cabeceras.get("sec-fetch-site") in ("cross-site", "same-site")
     esquema, _, resto = origen.partition("://")
-    return esquema not in ("http", "https") or _sin_puerto(resto) not in validos
+    puerto = {"http": ":80", "https": ":443"}.get(esquema)
+    return puerto is None or resto.lower().removesuffix(puerto) != cabeceras.get("host", "").lower().removesuffix(puerto)
 
 
 class Puerta:
@@ -296,7 +300,7 @@ class Puerta:
                 return await self._no(scope, send, 403, "JARVIS solo atiende a este PC y a Tailscale")
             if host not in LOCALES:  # una web que apunte su dominio a 127.0.0.1 («DNS rebinding»)
                 return await self._no(scope, send, 400, "Nombre de servidor no válido")
-            if cambia and _origen_ajeno(cab, LOCALES):
+            if _origen_ajeno(cab, cambia):
                 return await self._no(scope, send, 403, "Petición de otra página")
             scope.setdefault("state", {})["dispositivo"] = None
             return await self.app(scope, receive, send)
@@ -305,7 +309,7 @@ class Puerta:
 
         if host not in await run_in_threadpool(self.nombres):
             return await self._no(scope, send, 400, "Nombre de servidor no válido")
-        if cambia and _origen_ajeno(cab, frozenset({host})):
+        if _origen_ajeno(cab, cambia):
             return await self._no(scope, send, 403, "Petición de otra página")
         clave = _clave(cab)
         dispositivo = self.dispositivos.de_clave(clave)

@@ -30,8 +30,9 @@ _FORMATO = "%Y%m%d-%H%M%S"
 CHATS = Path("ventana") / "Default" / "Local Storage" / "leveldb"
 TEXTOS = ("SOUL.md", "config.toml", "memory_facts.jsonl")
 # Restaurar una copia vieja no puede devolver el acceso a un móvil revocado ni los avisos a uno que los había apagado. Y las
-# aprobaciones viejas no valen para nada: las decisiones quedan en audit.db.
-EXCLUIDAS = frozenset({"dispositivos.db", "push.db", "approvals.db"})
+# aprobaciones viejas no valen para nada: las decisiones quedan en audit.db. Los encargos de «Programar» no sirven sin las
+# conversaciones y las copias para deshacer que OpenCode guarda aparte: se quedan juntos en este ordenador.
+EXCLUIDAS = frozenset({"dispositivos.db", "push.db", "approvals.db", "programar.db"})
 _candado = threading.Lock()
 
 

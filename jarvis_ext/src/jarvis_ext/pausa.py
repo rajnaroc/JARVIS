@@ -42,6 +42,7 @@ class MotorEnPausa(RuntimeError):
 class EstadoPausa:
     pausada: bool
     motivo: str = ""
+    entrena: bool = False  # es por FrankyCoach, no porque lo hayas pausado tú
 
 
 # Por si el reloj del PC se corrige justo al empezar la noche: ante la duda, JARVIS se aparta.
@@ -114,9 +115,9 @@ class Guardia:
             return EstadoPausa(False)
         motivo = franky_en_marcha(Path(self.pausa.franky_datos))
         if motivo:
-            return EstadoPausa(True, motivo)
+            return EstadoPausa(True, motivo, entrena=True)
         if self._comprobar_tarea(self.pausa.tarea):
-            return EstadoPausa(True, f"la tarea «{self.pausa.tarea}» está en marcha")
+            return EstadoPausa(True, f"la tarea «{self.pausa.tarea}» está en marcha", entrena=True)
         return EstadoPausa(False)
 
     def estado(self, *, fresco: bool = False) -> EstadoPausa:

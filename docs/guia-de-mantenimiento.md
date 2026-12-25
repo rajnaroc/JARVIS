@@ -26,7 +26,8 @@ antes de darla por buena.
 - **Dentro:** memoria, tareas, recordatorios, registro, identidad, configuración, conversaciones de la ventana y el código con
   su historial.
 - **Fuera:** modelo y voces (se descargan), móviles vinculados y sus avisos (hay que vincularlos otra vez), fotos y capturas del
-  chat, y las conversaciones hechas desde el móvil, que están en el móvil.
+  chat, las conversaciones hechas desde el móvil, que están en el móvil, y los encargos de «Programar» con sus copias para
+  deshacer. Tampoco van los proyectos: no son de JARVIS, así que guárdalos tú.
 - No van cifradas: quien abra ese disco puede leerlas.
 
 Restaurar pide que JARVIS esté cerrado y guarda antes lo que hay, en un archivo `antes-de-restaurar-…zip`. Esos no se
@@ -46,6 +47,8 @@ borran solos.
    powershell -ExecutionPolicy Bypass -File scripts\instalar.ps1
    ```
 
+   Descarga también OpenCode (131 MB), que es quien escribe el código en «Programar». Con `-SinProgramar`, no.
+
 3. En `config\jarvis.toml`, cambia las carpetas por las de ese ordenador. Sin FrankyCoach, pon `activa = false` en `[pausa]`.
 4. Recupera los datos:
 
@@ -57,7 +60,7 @@ Hacen falta Windows 10 u 11, unos 20 GB libres y una gráfica de 8 GB para el mo
 
 ## Cambiar algo
 
-- **Permisos, carpetas, pausa, voz, atajos, imágenes, copias:** `config\jarvis.toml`. Reinicia JARVIS («Cerrar JARVIS del
+- **Permisos, carpetas, pausa, voz, atajos, imágenes, copias, programar:** `config\jarvis.toml`. Reinicia JARVIS («Cerrar JARVIS del
   todo» en el menú del icono, y ábrelo otra vez).
 - **Modelo o servidor:** `config\config.toml`, y después `jarvisx instalar`.
 - **Web:** en `OpenJarvis\frontend`, y después `scripts\compilar_web.ps1`. Guarda el cambio
@@ -106,6 +109,9 @@ cd ..
 | Ctrl+Alt+K dice que no ve ningún texto | Ese programa no deja copiar, o se ejecuta como administrador |
 | Ctrl+Alt+J no hace nada | Que el icono esté junto al reloj. Si otro programa usa el atajo, cámbialo en `[bandeja]`. Lo que pasa queda en `bandeja.log` |
 | Dice que el permiso de Google ha caducado | `jarvisx google conectar`. Si pasa cada 7 días, la aplicación sigue «En pruebas»: [guía](google.md), paso 4 |
+| «Programar» dice que falta OpenCode | Repite `scripts\instalar.ps1` |
+| «Programar» dice que FreeLLMAPI no está abierto o que falta su clave | [freellmapi.md](freellmapi.md) §1 |
+| «Programar» se queda sin cupo gratis | Espera a la hora que dice y pulsa «Seguir». Los topes: [programar.md](programar.md) §2 |
 | No hay copias nuevas | Que exista el disco D:. El motivo queda en `servidor.log` |
 
 ## Quitar JARVIS

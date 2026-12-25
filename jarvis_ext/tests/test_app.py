@@ -93,6 +93,8 @@ def test_cuenta_lo_que_espera(sitio) -> None:
     url, respuesta = sitio
     respuesta["cuerpo"] = b'{"recordatorios": [{}, {}], "tareas": [{"proxima": 5.0}, {"proxima": null}]}'
     assert app.pendientes(url) == 3
+    respuesta["cuerpo"] = b'{"recordatorios": [], "tareas": [], "programando": true}'
+    assert app.pendientes(url) == 1  # cerrar la ventana no corta lo que está programando
     respuesta["codigo"] = 500
     assert app.pendientes(url) is None
     assert app.pendientes("http://127.0.0.1:9") is None

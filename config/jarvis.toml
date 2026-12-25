@@ -21,7 +21,7 @@ herramientas = [
   "web_search", "http_request",
   "programar_tarea", "recordar", "listar_tareas", "cancelar_tarea",
   "buscar_correo", "leer_correo", "ver_calendario", "ver_pantalla",
-  "musica", "volumen",
+  "musica", "volumen", "programar",
 ]
 # Qué puede tocar JARVIS (lo aplica jarvis_ext/permisos.py; reiniciar jarvisx tras cambiarlo).
 # Leer sin preguntar. Los archivos con aspecto de secretos (.env, *.key, credenciales...) nunca se leen.
@@ -82,6 +82,22 @@ abrir_con_jarvis = true
 # preguntas con trampa en ~1 s; el local sin pensar, 4 de 10). Si ninguno puede, contesta el local. Lo que dices sale del
 # PC como texto y en esas respuestas no usa herramientas ni memoria. Vacía ([]): la voz usa el modelo elegido.
 voz = ["gpt-oss-120b", "gpt-oss-20b"]
+
+[programar]
+# Hacer y cambiar webs, aplicaciones y programas (página «Programar»), con modelos gratis de Internet a través de FreeLLMAPI.
+# Lo que lean de un proyecto va a la empresa que conteste, y algunas lo guardan y entrenan con ello. Los archivos con aspecto
+# de contraseñas no se leen, y sus valores se tapan si salen en otro sitio.
+activo = true
+# Trabaja en las carpetas que hay justo aquí dentro. En la de JARVIS nunca, y en la de FrankyCoach no mientras entrena.
+carpeta = 'C:\Users\Usuario\Desktop\Proyectos'
+# Carpetas de ahí en las que no quieres que programe.
+excluidos = []
+# Quién lo hace, por orden: si uno no puede o se queda sin cupo gratis, el siguiente. «auto»: el que elija FreeLLMAPI.
+modelos = ["kilo-auto", "gemini-3.5-flash-lite", "gemini-3-flash-preview", "gemini-3.1-flash-lite", "nemotron-3.5-lightning", "auto"]
+# Tope de cada encargo (sin contar lo que tardes en contestar) y del día entero.
+max_minutos = 30
+max_peticiones = 80
+max_dia = 500
 
 [bandeja]
 # Icono junto al reloj (jarvisx bandeja). Este atajo abre JARVIS o lo trae al frente desde cualquier programa.

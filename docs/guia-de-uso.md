@@ -50,6 +50,7 @@ salen igual, y por escrito puedes pedirle la música, el volumen, la hora o un r
 | «Crea un archivo con esta lista», «mueve esto a Documentos» | Sí |
 | «Ejecuta esta orden» | Sí |
 | «Cada lunes a las 9 resúmeme las noticias de…» | Sí, al crearla |
+| «Hazme una web para…», «en el proyecto X, cambia…» ([programar](#programar)) | Te enseña el plan, y pregunta antes de ejecutar algo |
 | «Recuerda que…», «¿qué recuerdas de mí?» | No |
 
 Los recordatorios, la música, el volumen, la hora y el día se hacen al momento, sin modelo. Si lo dices de una forma rara, lo
@@ -57,6 +58,15 @@ entiende el modelo y tarda algo más.
 
 **La música** es lo que ya esté sonando o en pausa en Spotify, el navegador u otro reproductor. Poner una canción concreta
 no puede.
+
+## Programar
+
+En **Programar** (o desde el chat) le encargas una web, una aplicación o un cambio en un proyecto tuyo. Te enseña el plan,
+espera tu sí, lo hace, lo prueba y te deja una foto y la lista de cambios. Después puedes pedirle más cosas o deshacerlo. Para
+usarla otro día: «Abrir la web» en ese encargo.
+
+Lo hacen modelos gratis de Internet: no gasta dinero, pero **los archivos que lean de ese proyecto salen de tu ordenador**.
+Qué protege, qué no y cómo dejar carpetas fuera: [programar.md](programar.md).
 
 ## Recordatorios
 

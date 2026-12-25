@@ -49,6 +49,8 @@ LIBRES = frozenset({
     "listar_aplicaciones", "listar_tareas",
     "buscar_correo", "leer_correo", "ver_calendario",  # Google solo ha dado permiso de lectura (google.py)
     "musica", "volumen",  # se deshacen igual de fácil que se hacen
+    "probar_web",  # abre una página del proyecto en un navegador vacío y sin Internet (programar/vista.py)
+    "cerrar_servidor",  # al programar: solo lo que ha lanzado ese mismo encargo
 })
 
 # Solo lectura: libres dentro de las rutas de lectura. Valor: argumentos que son rutas.
@@ -242,6 +244,8 @@ class Politica:
                             else "borra una tarea")
         if nombre == "ver_pantalla":
             return Decision(Veredicto.CONFIRMAR, "verá todo lo que tengas abierto a la vista")
+        if nombre == "programar":
+            return Decision(Veredicto.CONFIRMAR, "lo hacen modelos gratis de Internet, que verán los archivos de ese proyecto")
         if nombre == "abrir_aplicacion":
             app = str(args.get("nombre") or "")
             if app.casefold() in self.apps_libres:
@@ -316,6 +320,13 @@ def describir(herramienta: str, args: dict[str, Any]) -> str:
         return f"recordarte «{args.get('que')}», {args.get('cuando')}"
     if herramienta == "ver_pantalla":
         return "mirar tu pantalla ahora"
+    if herramienta == "programar":
+        return f"preparar el plan para programar en «{args.get('proyecto')}»: {args.get('pedido')}"
+    if herramienta == "programar_orden":
+        donde = "/".join(str(x) for x in (args.get("proyecto"), args.get("carpeta")) if x)
+        return f"en «{donde}», ejecutar: {args.get('orden')}"
+    if herramienta == "programar_web":
+        return f"para «{args.get('proyecto')}», leer la página {args.get('url')}"
     if herramienta == "cancelar_tarea":
         return f"borrar la tarea «{args.get('nombre')}»"
     if herramienta == "mover_archivo":

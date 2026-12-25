@@ -16,7 +16,7 @@ RAIZ_POR_DEFECTO = Path(__file__).resolve().parents[3]
 
 
 SECCIONES = ("pausa", "permisos", "voz", "automatizacion", "copias", "nube", "freellmapi", "bandeja",
-             "imagenes")
+             "imagenes", "programar")
 
 
 def raiz() -> Path:
@@ -152,6 +152,27 @@ class ImagenesConfig:
 
 
 @dataclass(slots=True)
+class ProgramarConfig:
+    """Programar con modelos gratis (ver programar/). Usa FreeLLMAPI: necesita [freellmapi] activa y su clave."""
+
+    activo: bool = False
+    # donde están tus proyectos: solo se trabaja en las carpetas que hay justo dentro
+    carpeta: str = ""
+    # carpetas de ahí en las que no se programa. La de JARVIS nunca
+    excluidos: list[str] = field(default_factory=list)
+    # modelos por orden: si uno no puede o se queda sin cupo, el siguiente. «auto»: el que elija FreeLLMAPI
+    modelos: list[str] = field(default_factory=lambda: ["auto"])
+    # límites de cada encargo, sin contar lo que se espera a que contestes
+    max_minutos: float = 30
+    max_peticiones: int = 80
+    # peticiones al día entre todos los encargos
+    max_dia: int = 500
+    # segundos que espera tu sí a una orden, y que espera a que vuelva el cupo gratis
+    espera_permiso_s: float = 1800
+    espera_cupo_s: float = 600
+
+
+@dataclass(slots=True)
 class JarvisConfig:
     pausa: PausaConfig = field(default_factory=PausaConfig)
     permisos: PermisosConfig = field(default_factory=PermisosConfig)
@@ -162,6 +183,7 @@ class JarvisConfig:
     freellmapi: FreeLLMAPIConfig = field(default_factory=FreeLLMAPIConfig)
     bandeja: BandejaConfig = field(default_factory=BandejaConfig)
     imagenes: ImagenesConfig = field(default_factory=ImagenesConfig)
+    programar: ProgramarConfig = field(default_factory=ProgramarConfig)
 
     @property
     def fichero_pausa_manual(self) -> Path:
@@ -196,4 +218,7 @@ def cargar(ruta: Path | None = None) -> JarvisConfig:
         raise ValueError(f"{ruta}: [copias] cada_h > 0 y conservar >= 1")
     if not cfg.imagenes.dias > 0:
         raise ValueError(f"{ruta}: [imagenes] dias > 0")
+    p = cfg.programar
+    if p.activo and not (p.carpeta and p.modelos and p.max_minutos > 0 and p.max_peticiones >= 1 and p.max_dia >= 1):
+        raise ValueError(f"{ruta}: [programar] necesita carpeta, modelos y límites mayores que cero")
     return cfg

@@ -67,10 +67,10 @@ index 0000000..335013f
 +    .then((abiertas) => (abiertas[0] ? abiertas[0].focus() : self.clients.openWindow('/'))));
 +});
 diff --git a/frontend/src/App.tsx b/frontend/src/App.tsx
-index af442ff..f6439b0 100644
+index af442ff..918b088 100644
 --- a/frontend/src/App.tsx
 +++ b/frontend/src/App.tsx
-@@ -1,10 +1,11 @@
+@@ -1,10 +1,12 @@
  import { useEffect, useState, useCallback, useRef } from 'react';
 -import { Routes, Route } from 'react-router';
 +import { Routes, Route, useNavigate } from 'react-router';
@@ -80,12 +80,13 @@ index af442ff..f6439b0 100644
 +import { EquipoPage } from './pages/EquipoPage';
 +import { MemoriaPage } from './pages/MemoriaPage';
 +import { ActividadPage } from './pages/ActividadPage';
++import { ProgramarPage } from './pages/ProgramarPage';
  import { SettingsPage } from './pages/SettingsPage';
 -import { GetStartedPage } from './pages/GetStartedPage';
  import { AgentsPage } from './pages/AgentsPage';
  import { DataSourcesPage } from './pages/DataSourcesPage';
  import { LogsPage } from './pages/LogsPage';
-@@ -12,11 +13,10 @@ import { CommandPalette } from './components/CommandPalette';
+@@ -12,11 +14,10 @@ import { CommandPalette } from './components/CommandPalette';
  import { SetupScreen } from './components/SetupScreen';
  import { Toaster } from './components/ui/sonner';
  import { useAppStore } from './lib/store';
@@ -99,7 +100,7 @@ index af442ff..f6439b0 100644
  
  export default function App() {
    const [setupDone, setSetupDone] = useState(!isTauri());
-@@ -29,6 +29,12 @@ export default function App() {
+@@ -29,6 +30,12 @@ export default function App() {
        track('setup_completed', { preset: 'default' });
      }
    }, []);
@@ -112,7 +113,7 @@ index af442ff..f6439b0 100644
    const prevModelRef = useRef<string>('');
    const setModels = useAppStore((s) => s.setModels);
    const setModelsLoading = useAppStore((s) => s.setModelsLoading);
-@@ -38,16 +44,6 @@ export default function App() {
+@@ -38,16 +45,6 @@ export default function App() {
    const settings = useAppStore((s) => s.settings);
    const commandPaletteOpen = useAppStore((s) => s.commandPaletteOpen);
    const setCommandPaletteOpen = useAppStore((s) => s.setCommandPaletteOpen);
@@ -129,7 +130,7 @@ index af442ff..f6439b0 100644
    // Apply theme class to <html>
    useEffect(() => {
      const root = document.documentElement;
-@@ -56,6 +52,10 @@ export default function App() {
+@@ -56,6 +53,10 @@ export default function App() {
      else if (settings.theme === 'light') root.classList.add('light');
    }, [settings.theme]);
  
@@ -140,7 +141,7 @@ index af442ff..f6439b0 100644
    // Sync overlay conversations into the main app
    const importOverlay = useAppStore((s) => s.importOverlayConversation);
    useEffect(() => {
-@@ -89,51 +89,13 @@ export default function App() {
+@@ -89,51 +90,13 @@ export default function App() {
      fetchServerInfo().then(setServerInfo).catch(() => {});
    }, [setupDone, setServerInfo]);
  
@@ -195,11 +196,12 @@ index af442ff..f6439b0 100644
  
    // Fire model_changed when the user switches models. First mount is
    // not a "change" — only emit when both prev and current are real and
-@@ -194,9 +156,10 @@ export default function App() {
+@@ -194,9 +157,11 @@ export default function App() {
        <Routes>
          <Route element={<Layout />}>
            <Route index element={<ChatPage />} />
 -          <Route path="dashboard" element={<DashboardPage />} />
++          <Route path="programar" element={<ProgramarPage />} />
 +          <Route path="equipo" element={<EquipoPage />} />
 +          <Route path="memoria" element={<MemoriaPage />} />
 +          <Route path="actividad" element={<ActividadPage />} />
@@ -208,7 +210,7 @@ index af442ff..f6439b0 100644
            <Route path="data-sources" element={<DataSourcesPage />} />
            <Route path="agents" element={<AgentsPage />} />
            <Route path="logs" element={<LogsPage />} />
-@@ -204,9 +167,6 @@ export default function App() {
+@@ -204,9 +169,6 @@ export default function App() {
        </Routes>
        <Toaster position="bottom-right" />
        {commandPaletteOpen && <CommandPalette />}
@@ -219,15 +221,16 @@ index af442ff..f6439b0 100644
    );
  }
 diff --git a/frontend/src/components/ApprovalBell.tsx b/frontend/src/components/ApprovalBell.tsx
-index 19913f9..67ffd9f 100644
+index 19913f9..e11e0a2 100644
 --- a/frontend/src/components/ApprovalBell.tsx
 +++ b/frontend/src/components/ApprovalBell.tsx
-@@ -1,35 +1,35 @@
+@@ -1,35 +1,36 @@
  import { useCallback, useEffect, useRef, useState } from 'react';
 -import { Bell, CheckCircle, ChevronDown, ChevronUp, Clock, XCircle } from 'lucide-react';
 +import { Bell } from 'lucide-react';
 +import { useNucleo } from '../lib/nucleo';
 +import { describirPaso } from '../lib/pasos';
++import { pedidoAqui } from '../lib/programar';
  import { approveAction, denyAction, fetchPendingApprovals } from '../lib/api';
  import type { PendingApproval } from '../lib/api';
  
@@ -266,13 +269,13 @@ index 19913f9..67ffd9f 100644
 +      const pendientes = await fetchPendingApprovals();
 +      setApprovals(pendientes);
 +      // JARVIS espera el sí: una petición nueva se enseña sola, no hay que ir a buscarla.
-+      if (pendientes.some(a => !vistas.current.has(a.id))) setOpen(true);
++      if (pendientes.some(a => !vistas.current.has(a.id) && !pedidoAqui(a, window.location))) setOpen(true);
 +      else if (pendientes.length === 0 && vistas.current.size > 0) setOpen(false);
 +      vistas.current = new Set(pendientes.map(a => a.id));
      } catch {
        // backend may not be running yet
      }
-@@ -37,10 +37,16 @@ export function ApprovalBell() {
+@@ -37,10 +38,16 @@ export function ApprovalBell() {
  
    useEffect(() => {
      load();
@@ -290,7 +293,7 @@ index 19913f9..67ffd9f 100644
    useEffect(() => {
      if (!open) return;
      const handler = (e: MouseEvent) => {
-@@ -75,189 +81,50 @@ export function ApprovalBell() {
+@@ -75,189 +82,50 @@ export function ApprovalBell() {
    const count = approvals.length;
  
    return (
@@ -927,11 +930,11 @@ index 0000000..597df35
 +});
 diff --git a/frontend/src/components/Chat/Inicio.tsx b/frontend/src/components/Chat/Inicio.tsx
 new file mode 100644
-index 0000000..4879f2a
+index 0000000..4dddb03
 --- /dev/null
 +++ b/frontend/src/components/Chat/Inicio.tsx
 @@ -0,0 +1,65 @@
-+import { Bell, FolderSearch, Gauge, Monitor } from 'lucide-react';
++import { Bell, FolderSearch, Hammer, Monitor } from 'lucide-react';
 +import { useNavigate } from 'react-router';
 +import { fechaLarga } from '../../lib/fechas';
 +import { enEstePc } from '../../lib/imagenes';
@@ -946,7 +949,7 @@ index 0000000..4879f2a
 +  { Icono: Bell, texto: 'Recuérdame mañana a las 9 que ' }, // la acabas tú
 +  { Icono: Monitor, texto: 'Mira mi pantalla y explícame lo que ves', soloPc: true },
 +  { Icono: FolderSearch, texto: 'Busca en mis documentos la factura de la luz' },
-+  { Icono: Gauge, texto: '¿Qué está gastando más memoria?' },
++  { Icono: Hammer, texto: 'Hazme una web para ' },
 +];
 +
 +function saludo(): string {
@@ -4470,6 +4473,487 @@ index 073af28..50c3de8 100644
              <Outlet />
            </div>
          </main>
+diff --git a/frontend/src/components/Programar/Caja.tsx b/frontend/src/components/Programar/Caja.tsx
+new file mode 100644
+index 0000000..8e9f90f
+--- /dev/null
++++ b/frontend/src/components/Programar/Caja.tsx
+@@ -0,0 +1,48 @@
++import { useEffect, useRef, type ReactNode } from 'react';
++import { ArrowUp } from 'lucide-react';
++
++interface Props {
++  texto: string;
++  setTexto: (t: string) => void;
++  mandar: () => void;
++  ocupado?: boolean;
++  etiqueta: string;
++  pista: string;
++  children?: ReactNode;
++}
++
++/** Donde escribes lo que quieres, como la del chat: Intro manda y Mayús+Intro cambia de línea. */
++export function Caja({ texto, setTexto, mandar, ocupado = false, etiqueta, pista, children }: Props) {
++  const campo = useRef<HTMLTextAreaElement>(null);
++  useEffect(() => {
++    const el = campo.current;
++    if (!el) return;
++    el.style.height = 'auto';
++    el.style.height = `${Math.min(el.scrollHeight, 240)}px`;
++  }, [texto]);
++  return (
++    <form className="redactor" onSubmit={(e) => { e.preventDefault(); if (texto.trim() && !ocupado) mandar(); }}>
++      <textarea
++        ref={campo}
++        rows={2}
++        value={texto}
++        maxLength={8000}
++        aria-label={etiqueta}
++        placeholder={pista}
++        onChange={(e) => setTexto(e.target.value)}
++        onKeyDown={(e) => {
++          if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
++            e.preventDefault();
++            e.currentTarget.form?.requestSubmit();
++          }
++        }}
++      />
++      <div className="redactor-pie">
++        {children}
++        <button type="submit" className="enviar ml-auto" disabled={ocupado || !texto.trim()} aria-label="Enviar">
++          <ArrowUp size={18} aria-hidden="true" />
++        </button>
++      </div>
++    </form>
++  );
++}
+diff --git a/frontend/src/components/Programar/Cambios.tsx b/frontend/src/components/Programar/Cambios.tsx
+new file mode 100644
+index 0000000..223defb
+--- /dev/null
++++ b/frontend/src/components/Programar/Cambios.tsx
+@@ -0,0 +1,52 @@
++import { useState } from 'react';
++import { leerParches, type Cambio } from '../../lib/programar';
++
++const ESTADOS: Record<string, string> = { added: 'nuevo', deleted: 'borrado' };
++const tono = (linea: string) => (linea[0] === '+' ? 'mas' : linea[0] === '-' ? 'menos' : linea.startsWith('@@') ? 'salto' : undefined);
++
++/** Solo lo que cambia: lo de antes del primer «@@» es la cabecera de git, que no dice nada a quien lo lee. */
++export function Parche({ texto }: { texto: string }) {
++  const todas = texto.replace(/\n$/, '').split('\n');
++  const primera = todas.findIndex((l) => l.startsWith('@@'));
++  if (primera < 0) return <p>No hay texto que enseñar.</p>;
++  const desdeArriba = /^@@ -[01]\D/.test(todas[primera]);
++  const lineas = todas.slice(primera + (desdeArriba ? 1 : 0)).filter((l) => l[0] !== '\\');
++  return (
++    <pre className="parche">
++      {lineas.map((l, i) => <span key={i} data-tono={tono(l)}>{l.startsWith('@@') ? '⋯' : l || ' '}</span>)}
++    </pre>
++  );
++}
++
++/** Qué archivos ha tocado en una ronda. El contenido se pide al abrir uno. */
++export function Cambios({ id, ronda, cambios }: { id: string; ronda: number; cambios: Cambio[] }) {
++  const [parches, setParches] = useState<Map<string, string> | null>(null);
++  const [fallo, setFallo] = useState('');
++  if (cambios.length === 0) return null;
++  const cargar = () => {
++    if (parches) return;
++    setFallo('');
++    leerParches(id, ronda).then(setParches, (e: Error) => setFallo(e.message));
++  };
++  return (
++    <section className="cambios">
++      <h3>{cambios.length === 1 ? 'Ha cambiado 1 archivo' : `Ha cambiado ${cambios.length} archivos`}</h3>
++      <ul>
++        {cambios.map((c) => (
++          <li key={c.archivo}>
++            <details onToggle={(e) => e.currentTarget.open && cargar()}>
++              <summary>
++                <span className="cambios-archivo">{c.archivo}</span>
++                {ESTADOS[c.estado] && <span>{ESTADOS[c.estado]}</span>}
++                {c.mas > 0 && <span className="cambios-mas" aria-label={`${c.mas} líneas nuevas`}>+{c.mas}</span>}
++                {c.menos > 0 && <span className="cambios-menos" aria-label={`${c.menos} líneas quitadas`}>−{c.menos}</span>}
++              </summary>
++              {parches ? <Parche texto={parches.get(c.archivo) ?? ''} /> : <p>{fallo || 'Abriendo…'}</p>}
++              {parches && c.cortado && <p>Es muy largo: esto es solo el principio.</p>}
++            </details>
++          </li>
++        ))}
++      </ul>
++    </section>
++  );
++}
+diff --git a/frontend/src/components/Programar/Pasos.tsx b/frontend/src/components/Programar/Pasos.tsx
+new file mode 100644
+index 0000000..99d03ec
+--- /dev/null
++++ b/frontend/src/components/Programar/Pasos.tsx
+@@ -0,0 +1,59 @@
++import { useState } from 'react';
++import { FilePen, FilePlus2, FileText, FolderSearch, Globe, MousePointerClick, Power, Search, SquareTerminal, Wrench, type LucideIcon } from 'lucide-react';
++import type { PasoHecho } from '../../lib/programar';
++import { Texto } from './Texto';
++
++const ICONOS: Record<string, LucideIcon> = {
++  read: FileText, glob: FolderSearch, grep: Search, write: FilePlus2, edit: FilePen, shell: SquareTerminal, webfetch: Globe,
++  jarvis_probar_web: MousePointerClick, jarvis_cerrar_servidor: Power,
++};
++const ESTADOS = { 'en marcha': 'running', bien: 'success', mal: 'error' } as const;
++/** Mirar un archivo que no está no es un fallo: es como se entera. */
++const MIRAR = new Set(['read', 'glob', 'grep']);
++const CABEN = 8;
++
++function Paso({ p }: { p: PasoHecho }) {
++  if (p.tipo === 'dice') return <li className="paso-dice"><Texto>{p.texto}</Texto></li>;
++  const Icono = ICONOS[p.tipo] ?? Wrench;
++  const corte = p.texto.indexOf(' ');
++  const que = p.texto.slice(corte + 1);
++  const noEsta = p.estado === 'mal' && MIRAR.has(p.tipo);
++  const linea = (
++    <>
++      <Icono size={14} aria-hidden="true" />
++      <span>{p.texto.slice(0, corte)}</span>
++      <span className="paso-detalle" title={que}>{que}</span>
++      {noEsta ? <span className="paso-nota">no está o no puede abrirlo</span> : p.estado === 'mal' && <span className="sr-only">(no ha podido)</span>}
++    </>
++  );
++  return (
++    <li className="paso" data-estado={noEsta ? 'success' : ESTADOS[p.estado]}>
++      {p.detalle && !noEsta ? (
++        <details>
++          <summary className="paso-linea">{linea}</summary>
++          <div className="paso-dentro"><pre>{p.detalle}</pre></div>
++        </details>
++      ) : <div className="paso-linea">{linea}</div>}
++    </li>
++  );
++}
++
++/** Lo que ha hecho, en orden. Trabajando se ven los últimos; al acabar, plegado. `dicho` ya se enseña aparte. */
++export function Pasos({ pasos, enMarcha, dicho }: { pasos: PasoHecho[]; enMarcha: boolean; dicho: string }) {
++  const [todos, setTodos] = useState(false);
++  const ultimo = pasos[pasos.length - 1];
++  const lista = !enMarcha && ultimo?.tipo === 'dice' && dicho.startsWith(ultimo.texto) ? pasos.slice(0, -1) : pasos;
++  if (lista.length === 0) return null;
++  const ocultos = todos ? 0 : enMarcha ? Math.max(0, lista.length - CABEN) : lista.length;
++  const cuantos = lista.length === 1 ? 'Ver el paso que ha dado' : `Ver los ${lista.length} pasos que ha dado`;
++  return (
++    <div className="programar-pasos">
++      {(todos || ocultos > 0) && (
++        <button type="button" className="enlace" aria-expanded={todos} onClick={() => setTodos(!todos)}>
++          {todos ? 'Ver menos' : enMarcha ? `Ver ${ocultos} más de antes` : cuantos}
++        </button>
++      )}
++      <ol className="pasos">{lista.slice(ocultos).map((p, i) => <Paso key={ocultos + i} p={p} />)}</ol>
++    </div>
++  );
++}
+diff --git a/frontend/src/components/Programar/PermisosAqui.tsx b/frontend/src/components/Programar/PermisosAqui.tsx
+new file mode 100644
+index 0000000..a737d8e
+--- /dev/null
++++ b/frontend/src/components/Programar/PermisosAqui.tsx
+@@ -0,0 +1,80 @@
++import { useEffect, useState } from 'react';
++import { approveAction, denyAction, fetchPendingApprovals, type PendingApproval } from '../../lib/api';
++import { noPreguntarMas } from '../../lib/programar';
++
++/** Una orden que quiere ejecutar, entera: es lo que apruebas. */
++export function Permiso({ p, contestar }: { p: PendingApproval; contestar: (si: boolean, siempre: boolean) => Promise<void> }) {
++  const [siempre, setSiempre] = useState(false);
++  const [ocupado, setOcupado] = useState(false);
++  const orden = p.action_type.endsWith('programar_orden');
++  const [que] = p.description.split('\nMotivo: ');
++  const { orden: comando, carpeta, para } = p.payload;
++  const pulsa = (si: boolean) => () => {
++    setOcupado(true);
++    void contestar(si, siempre).finally(() => setOcupado(false));
++  };
++  return (
++    <section className="permiso-aqui" aria-label="Necesita tu permiso">
++      <h3>{orden ? 'Quiere ejecutar esto en tu ordenador' : 'Quiere abrir esta página de Internet'}</h3>
++      {typeof para === 'string' && para && <p>Para: {para}</p>}
++      <pre>{orden && typeof comando === 'string' ? comando : que}</pre>
++      {typeof carpeta === 'string' && carpeta && <p>En la carpeta «{carpeta}»</p>}
++      {orden && (
++        <label>
++          <input type="checkbox" checked={siempre} onChange={(e) => setSiempre(e.target.checked)} />
++          No volver a preguntar por esta misma orden en este encargo
++        </label>
++      )}
++      <div className="botones">
++        <button type="button" className="boton" data-tipo="si" disabled={ocupado} onClick={pulsa(true)}>{orden ? 'Ejecutar' : 'Abrir'}</button>
++        <button type="button" className="boton" disabled={ocupado} onClick={pulsa(false)}>No</button>
++      </div>
++    </section>
++  );
++}
++
++/** Su servidor está parado, y para ver la aplicación hay que ejecutarlo. */
++export function Arrancar({ ordenes, ocupado, si, no }: { ordenes: string[]; ocupado: boolean; si: () => void; no: () => void }) {
++  return (
++    <section className="permiso-aqui" aria-label="Necesita tu permiso">
++      <h3>Para verla hay que poner en marcha su servidor</h3>
++      <p>Se ejecuta esto en tu ordenador, hasta que lo cierres en «Programar» o cierres JARVIS:</p>
++      <pre>{ordenes.join('\n')}</pre>
++      <div className="botones">
++        <button type="button" className="boton" data-tipo="si" disabled={ocupado} onClick={si}>{ocupado ? 'Arrancando…' : 'Ejecutar'}</button>
++        <button type="button" className="boton" disabled={ocupado} onClick={no}>No</button>
++      </div>
++    </section>
++  );
++}
++
++/** Lo que pide este encargo, contestado sin salir de su página. Está solo mientras espera. */
++export function PermisosAqui({ id, alContestar }: { id: string; alContestar: () => void }) {
++  const [pendientes, setPendientes] = useState<PendingApproval[]>([]);
++  const [fallo, setFallo] = useState('');
++  useEffect(() => {
++    let vivo = true;
++    const mirar = () => fetchPendingApprovals()
++      .then((todos) => vivo && setPendientes(todos.filter((p) => p.payload?.encargo === id)), () => undefined);
++    void mirar();
++    const reloj = setInterval(mirar, 1000);
++    return () => { vivo = false; clearInterval(reloj); };
++  }, [id]);
++  const contestar = (p: PendingApproval) => async (si: boolean, siempre: boolean) => {
++    setFallo('');
++    try {
++      if (si && siempre) await noPreguntarMas(id, String(p.payload.orden));
++      await (si ? approveAction : denyAction)(p.id);
++      setPendientes((ps) => ps.filter((x) => x.id !== p.id));
++      alContestar();
++    } catch {
++      setFallo('No se ha podido contestar. Prueba otra vez.');
++    }
++  };
++  return (
++    <>
++      {pendientes.map((p) => <Permiso key={p.id} p={p} contestar={contestar(p)} />)}
++      {fallo && <p role="alert" className="programar-error">{fallo}</p>}
++    </>
++  );
++}
+diff --git a/frontend/src/components/Programar/Programar.test.tsx b/frontend/src/components/Programar/Programar.test.tsx
+new file mode 100644
+index 0000000..37a654e
+--- /dev/null
++++ b/frontend/src/components/Programar/Programar.test.tsx
+@@ -0,0 +1,150 @@
++import { renderToStaticMarkup } from 'react-dom/server';
++import { describe, expect, it } from 'vitest';
++import type { PendingApproval } from '../../lib/api';
++import type { Cambio, Encargo, PasoHecho, Ronda, Taller } from '../../lib/programar';
++import { Lista } from '../../pages/ProgramarPage';
++import { Cambios, Parche } from './Cambios';
++import { Pasos } from './Pasos';
++import { Arrancar, Permiso } from './PermisosAqui';
++import { Texto } from './Texto';
++import { UnaRonda } from './UnaRonda';
++
++const pinta = renderToStaticMarkup;
++const paso = (tipo: string, texto: string, estado: PasoHecho['estado'] = 'bien', detalle = ''): PasoHecho => ({ tipo, texto, estado, detalle });
++const cambio = (archivo: string, mas = 1, menos = 0, estado = 'modified'): Cambio => ({ archivo, estado, mas, menos, cortado: false });
++const ronda = (r: Partial<Ronda>): Ronda => ({
++  pedido: 'Una web de setas', estado: 'hecho', plan: '', resumen: '', aviso: '', error: '', pasos: [], cambios: [], peticiones: 1, ...r,
++});
++const encargo = (r: Partial<Ronda>): Encargo => ({
++  id: 'a1', proyecto: 'setas', titulo: 'Una web de setas', rondas: [ronda(r)], foto: null, deshace: null, tiene_web: false,
++});
++
++describe('los cambios de un archivo', () => {
++  const git = 'diff --git a/x.sql b/x.sql\nindex 1..2 100644\n--- a/x.sql\n+++ b/x.sql\n';
++  it('enseña todo lo que cambia y nada de la cabecera de git', () => {
++    const html = pinta(<Parche texto={`${git}@@ -1,2 +1,2 @@\n SELECT 1;\n--- un comentario\n+++ otro\n\\ No newline at end of file\n`} />);
++    expect(html).not.toContain('diff --git');
++    expect(html).not.toContain('No newline');
++    expect(html).not.toContain('⋯'); // empieza por la primera línea: no se salta nada
++    expect(html).toContain('<span data-tono="menos">--- un comentario</span>');
++    expect(html).toContain('<span data-tono="mas">+++ otro</span>');
++  });
++  it('dice dónde se salta un trozo', () => {
++    const html = pinta(<Parche texto={`${git}@@ -10 +10 @@\n-a\n+b\n@@ -90 +90 @@\n-c\n+d\n`} />);
++    expect(html.match(/⋯/g)).toHaveLength(2);
++  });
++  it('una foto o un archivo vacío no tienen texto', () => {
++    expect(pinta(<Parche texto="" />)).toContain('No hay texto que enseñar');
++    expect(pinta(<Parche texto={git} />)).toContain('No hay texto que enseñar');
++  });
++  it('la lista cuenta archivos y líneas', () => {
++    const html = pinta(<Cambios id="a1" ronda={0} cambios={[cambio('a.js', 3, 1), cambio('b.css', 5, 0, 'added')]} />);
++    expect(html).toContain('Ha cambiado 2 archivos');
++    expect(html).toMatch(/a\.js.*\+3.*−1.*b\.css.*nuevo.*\+5/s);
++    expect(html).not.toContain('−0');
++    expect(pinta(<Cambios id="a1" ronda={0} cambios={[cambio('a.js')]} />)).toContain('Ha cambiado 1 archivo<');
++    expect(pinta(<Cambios id="a1" ronda={0} cambios={[]} />)).toBe('');
++  });
++});
++
++describe('el permiso', () => {
++  const pide = (action_type: string, description: string, payload: Record<string, unknown>) =>
++    pinta(<Permiso p={{ id: '1', action_type, description, payload } as PendingApproval} contestar={async () => undefined} />);
++  it('enseña la orden entera, dónde y para qué', () => {
++    const html = pide('jarvis:programar_orden', 'en «setas/api», ejecutar: npm test\nMotivo: ejecuta una orden en tu ordenador',
++      { orden: 'npm test && echo "<b>"', carpeta: 'api', para: 'Pasar las pruebas' });
++    expect(html).toContain('<pre>npm test &amp;&amp; echo &quot;&lt;b&gt;&quot;</pre>');
++    expect(html).toContain('En la carpeta «api»');
++    expect(html).toContain('Para: Pasar las pruebas');
++    expect(html).toContain('No volver a preguntar por esta misma orden');
++  });
++  it('una página de Internet se pregunta siempre', () => {
++    const html = pide('jarvis:programar_web', 'para «setas», leer la página https://ejemplo.com/x', { url: 'https://ejemplo.com/x' });
++    expect(html).toContain('para «setas», leer la página https://ejemplo.com/x');
++    expect(html).not.toContain('No volver a preguntar');
++  });
++});
++
++describe('lo que va haciendo', () => {
++  const diez = Array.from({ length: 10 }, (_, i) => paso('write', `Escribe a${i}.js`));
++  it('trabajando se ven los últimos; al acabar, plegado', () => {
++    const anda = pinta(<Pasos pasos={diez} enMarcha dicho="" />);
++    expect(anda).toContain('Ver 2 más de antes');
++    expect(anda).not.toContain('a1.js');
++    expect(anda).toContain('a9.js');
++    const fin = pinta(<Pasos pasos={diez} enMarcha={false} dicho="" />);
++    expect(fin).toContain('Ver los 10 pasos que ha dado');
++    expect(fin).not.toContain('a9.js');
++  });
++  it('no repite el resumen, que ya se enseña aparte', () => {
++    expect(pinta(<Pasos pasos={[paso('dice', 'Listo')]} enMarcha={false} dicho="Listo" />)).toBe('');
++    expect(pinta(<Pasos pasos={[diez[0], paso('dice', 'Listo')]} enMarcha={false} dicho="Listo" />)).toContain('Ver el paso que ha dado');
++  });
++  it('mirar algo que no está no es un fallo; una orden que falla, sí', () => {
++    const html = pinta(<Pasos pasos={[paso('read', 'Lee AGENTS.md', 'mal', 'not found'), paso('shell', 'Ejecuta npm test', 'mal', '1 failed')]} enMarcha dicho="" />);
++    expect(html).toMatch(/data-estado="success".*AGENTS\.md.*no está/s);
++    expect(html).toMatch(/data-estado="error".*npm test.*1 failed/s);
++  });
++});
++
++it('lo que escribe el modelo no carga imágenes ni enlaza a otra cosa que páginas', () => {
++  const html = pinta(<Texto>{'![x](https://ejemplo.com/espia.png) [web](https://ejemplo.com) [malo](javascript:alert(1)) [aquí](index.html)'}</Texto>);
++  expect(html).not.toContain('<img');
++  expect(html.match(/<a /g)).toHaveLength(1);
++  expect(html).toContain('href="https://ejemplo.com"');
++  expect(html).toContain('aquí');
++});
++
++describe('una ronda', () => {
++  const ver = (r: Partial<Ronda>) => pinta(<UnaRonda e={encargo(r)} i={0} />);
++  it('el plan se lee entero hasta que lo contestas', () => {
++    expect(ver({ estado: 'plan', plan: 'Haré tres archivos' })).not.toContain('<details');
++    expect(ver({ estado: 'plan', plan: 'Haré tres archivos' })).toContain('Espera tu sí');
++    expect(ver({ plan: 'Haré tres archivos', resumen: 'Listo' })).toMatch(/<details.*El plan que aprobaste.*Haré tres archivos.*<\/details>.*Listo/s);
++    expect(ver({ estado: 'descartado', plan: 'x' })).toContain('El plan que descartaste');
++  });
++  it('los cambios, solo cuando son los de verdad', () => {
++    const cambios = [cambio('a.js')];
++    expect(ver({ cambios })).toContain('a.js');
++    expect(ver({ estado: 'parado', cambios })).toContain('a.js');
++    expect(ver({ estado: 'trabajando', cambios })).not.toContain('a.js'); // son los de antes de pararse
++    expect(ver({ estado: 'deshecho', cambios })).not.toContain('a.js');
++  });
++  it('si falla, dice por qué', () => {
++    expect(ver({ estado: 'fallo', error: 'No queda cupo gratis' })).toContain('No queda cupo gratis');
++  });
++});
++
++it('antes de poner en marcha su servidor enseña qué se ejecuta', () => {
++  const html = pinta(<Arrancar ordenes={['node api.js', 'npm run dev']} ocupado={false} si={() => undefined} no={() => undefined} />);
++  expect(html).toContain('<pre>node api.js\nnpm run dev</pre>');
++  expect(html).toContain('>Ejecutar</button>');
++});
++
++describe('la lista', () => {
++  const taller = (t: Partial<Taller>): Taller => ({
++    activo: true, problema: null, carpeta: 'C:\\Proyectos', proyectos: [{ nombre: 'setas', bloqueo: null }, { nombre: 'JARVIS', bloqueo: 'Es él mismo' }],
++    encargos: [], abiertos: [], hoy: 7, max_dia: 500, en_el_pc: true, ...t,
++  });
++  const ver = (t: Taller | null, fallo = '') => pinta(<Lista t={t} fallo={fallo} abrir={() => undefined} />);
++  it('sin activar solo dice por qué', () => {
++    const html = ver({ activo: false, problema: 'Está desactivado' } as Taller);
++    expect(html).toContain('Está desactivado');
++    expect(html).not.toContain('<textarea');
++  });
++  it('sin encargos propone ideas, y no deja elegir lo bloqueado', () => {
++    const html = ver(taller({}));
++    expect(html).toContain('Un juego de la serpiente');
++    expect(html).toMatch(/<option[^>]*disabled=""[^>]*>JARVIS \(no se puede\)/);
++    expect(html).toContain('Hoy lleva 7 de 500 peticiones');
++  });
++  it('con encargos dice en qué está cada uno y qué ha dejado abierto', () => {
++    const e = { id: 'a1', proyecto: 'setas', titulo: 'Una web de setas', estado: 'trabajando' as const, aviso: 'Espero tu permiso', cambiado: 1_766_000_000 };
++    const html = ver(taller({ encargos: [e], abiertos: [{ proyecto: 'setas', orden: 'npm run dev' }] }));
++    expect(html).toMatch(/Una web de setas.*Espera tu permiso.*Sigue funcionando.*setas.*npm run dev/s);
++    expect(html).not.toContain('Un juego de la serpiente');
++  });
++  it('si no hay conexión, lo dice', () => {
++    expect(ver(null, 'No se puede conectar')).toContain('No se puede conectar');
++  });
++});
+diff --git a/frontend/src/components/Programar/Texto.tsx b/frontend/src/components/Programar/Texto.tsx
+new file mode 100644
+index 0000000..02dc093
+--- /dev/null
++++ b/frontend/src/components/Programar/Texto.tsx
+@@ -0,0 +1,20 @@
++import ReactMarkdown from 'react-markdown';
++import remarkGfm from 'remark-gfm';
++
++/** Lo que escribe el modelo. Sin imágenes, y solo con enlaces a páginas: «index.html» aquí no llevaría a ningún sitio. */
++export function Texto({ children }: { children: string }) {
++  return (
++    <div className="prose programar-texto max-w-none">
++      <ReactMarkdown
++        remarkPlugins={[remarkGfm]}
++        components={{
++          img: () => null,
++          a: ({ href, children: c }) => (/^https?:\/\//i.test(href ?? '')
++            ? <a href={href} title={href} target="_blank" rel="noreferrer">{c}</a> : <>{c}</>),
++        }}
++      >
++        {children}
++      </ReactMarkdown>
++    </div>
++  );
++}
+diff --git a/frontend/src/components/Programar/UnaRonda.tsx b/frontend/src/components/Programar/UnaRonda.tsx
+new file mode 100644
+index 0000000..f05935c
+--- /dev/null
++++ b/frontend/src/components/Programar/UnaRonda.tsx
+@@ -0,0 +1,30 @@
++import type { ReactNode } from 'react';
++import { enMarcha, situacion, type Encargo } from '../../lib/programar';
++import { Cambios } from './Cambios';
++import { Pasos } from './Pasos';
++import { Texto } from './Texto';
++
++/** Lo que pediste, el plan, lo que ha ido haciendo y cómo ha quedado. */
++export function UnaRonda({ e, i, children }: { e: Encargo; i: number; children?: ReactNode }) {
++  const r = e.rondas[i];
++  const { texto, tono } = situacion(r);
++  const porDecidir = r.estado === 'plan';
++  return (
++    <article className="ronda">
++      <p className="ronda-pedido">{r.pedido}</p>
++      {r.plan && !porDecidir && (
++        <details className="ronda-plan">
++          <summary>{r.estado === 'cambiado' ? 'El plan que cambiaste' : r.estado === 'descartado' ? 'El plan que descartaste' : 'El plan que aprobaste'}</summary>
++          <Texto>{r.plan}</Texto>
++        </details>
++      )}
++      <Pasos pasos={r.pasos} enMarcha={enMarcha(r.estado)} dicho={r.resumen || r.plan} />
++      {porDecidir && <Texto>{r.plan}</Texto>}
++      {r.resumen && <Texto>{r.resumen}</Texto>}
++      {r.estado !== 'hecho' && r.estado !== 'cambiado' && <p className="estado" data-tono={tono} role="status">{r.error || texto}</p>}
++      {children}
++      {/* Mientras trabaja solo se saben los de antes de pararse */}
++      <Cambios id={e.id} ronda={i} cambios={r.estado === 'deshecho' || enMarcha(r.estado) ? [] : r.cambios} />
++    </article>
++  );
++}
 diff --git a/frontend/src/components/Sidebar/ConversationList.tsx b/frontend/src/components/Sidebar/ConversationList.tsx
 index 515527f..e3008bd 100644
 --- a/frontend/src/components/Sidebar/ConversationList.tsx
@@ -4635,16 +5119,17 @@ index 515527f..e3008bd 100644
    );
  }
 diff --git a/frontend/src/components/Sidebar/Sidebar.tsx b/frontend/src/components/Sidebar/Sidebar.tsx
-index a4a5b67..f034c4b 100644
+index a4a5b67..ecb11bc 100644
 --- a/frontend/src/components/Sidebar/Sidebar.tsx
 +++ b/frontend/src/components/Sidebar/Sidebar.tsx
-@@ -3,23 +3,28 @@ import { useNavigate, useLocation } from 'react-router';
+@@ -3,23 +3,29 @@ import { useNavigate, useLocation } from 'react-router';
  import {
    MessageSquare,
    Plus,
 -  BarChart3,
 +  Brain,
 +  Gauge,
++  Hammer,
    Settings,
    Search,
    PanelLeftClose,
@@ -4669,7 +5154,7 @@ index a4a5b67..f034c4b 100644
  
  export function Sidebar() {
    const navigate = useNavigate();
-@@ -54,12 +59,13 @@ export function Sidebar() {
+@@ -54,12 +60,14 @@ export function Sidebar() {
  
    const navItems = [
      { path: '/', icon: MessageSquare, label: 'Chat' },
@@ -4679,6 +5164,7 @@ index a4a5b67..f034c4b 100644
 -    { path: '/logs', icon: ScrollText, label: 'Logs' },
 -    { path: '/settings', icon: Settings, label: 'Settings' },
 -    { path: '/get-started', icon: Rocket, label: 'Get Started' },
++    { path: '/programar', icon: Hammer, label: 'Programar' },
 +    { path: '/equipo', icon: Gauge, label: 'Equipo' },
 +    { path: '/memoria', icon: Brain, label: 'Memoria' },
 +    { path: '/agents', icon: Bot, label: 'Agentes' },
@@ -4689,7 +5175,7 @@ index a4a5b67..f034c4b 100644
    ];
  
    return (
-@@ -67,11 +73,11 @@ export function Sidebar() {
+@@ -67,11 +75,11 @@ export function Sidebar() {
        {/* Collapse button when sidebar is closed */}
        {!sidebarOpen && (
          <button
@@ -4705,7 +5191,7 @@ index a4a5b67..f034c4b 100644
          >
            <PanelLeft size={18} />
          </button>
-@@ -85,148 +91,78 @@ export function Sidebar() {
+@@ -85,148 +93,78 @@ export function Sidebar() {
          `}
          style={{
            background: 'var(--color-sidebar)',
@@ -5001,7 +5487,7 @@ index 6e16e25..46b15cd 100644
            reject(err);
          }
 diff --git a/frontend/src/index.css b/frontend/src/index.css
-index 16c8b54..ff7b62c 100644
+index 16c8b54..d866f39 100644
 --- a/frontend/src/index.css
 +++ b/frontend/src/index.css
 @@ -4,50 +4,51 @@
@@ -5309,7 +5795,17 @@ index 16c8b54..ff7b62c 100644
    }
  
    .prose p {
-@@ -353,14 +368,16 @@
+@@ -323,6 +338,9 @@
+     margin-bottom: 0.75em;
+   }
+ 
++  .prose ul { list-style: disc; }
++  .prose ol { list-style: decimal; }
++
+   .prose li {
+     margin-bottom: 0.25em;
+   }
+@@ -353,14 +371,16 @@
    }
  
    .prose th, .prose td {
@@ -5330,7 +5826,7 @@ index 16c8b54..ff7b62c 100644
    }
  
    .prose a {
-@@ -423,15 +440,11 @@
+@@ -423,15 +443,11 @@
  
    .hud-panel {
      position: relative;
@@ -5348,7 +5844,7 @@ index 16c8b54..ff7b62c 100644
    }
  
    .hud-panel:hover {
-@@ -474,32 +487,7 @@
+@@ -474,32 +490,7 @@
      inset: 0;
      pointer-events: none;
      z-index: 0;
@@ -5382,7 +5878,7 @@ index 16c8b54..ff7b62c 100644
    }
  
    .hud-reticle {
-@@ -532,12 +520,6 @@
+@@ -532,12 +523,6 @@
      animation: hud-breathe 2.6s ease-in-out infinite;
    }
  
@@ -5395,7 +5891,7 @@ index 16c8b54..ff7b62c 100644
    @keyframes hud-blink {
      0%, 49%   { opacity: 1; }
      50%, 100% { opacity: 0; }
-@@ -549,11 +531,6 @@
+@@ -549,11 +534,6 @@
    }
  
  
@@ -5407,7 +5903,7 @@ index 16c8b54..ff7b62c 100644
    /* Live heartbeat dot — use next to hud-label for alive indicator */
    .hud-heartbeat {
      display: inline-block;
-@@ -591,11 +568,361 @@
+@@ -591,11 +571,443 @@
      opacity: 0.35;
    }
  
@@ -5659,7 +6155,7 @@ index 16c8b54..ff7b62c 100644
 +  .enviar:disabled { background: var(--color-bg-tertiary); color: var(--color-text-tertiary); cursor: default; }
 +
 +  /* El teclado de abajo de la barra */
-+  .teclas { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.125rem; padding: 0.5rem; border-top: 1px solid var(--color-border); }
++  .teclas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.125rem; padding: 0.5rem; border-top: 1px solid var(--color-border); }
 +
 +  .tecla {
 +    display: flex;
@@ -5755,6 +6251,88 @@ index 16c8b54..ff7b62c 100644
 +  .apunte summary::-webkit-details-marker { display: none; }
 +  .apunte code { display: block; margin: 0.25rem 0; font-size: 0.8125rem; overflow-wrap: anywhere; color: var(--color-text-secondary); }
 +
++  /* Programar */
++  .boton { padding: 0.4375rem 0.875rem; border: 1px solid var(--color-border); border-radius: var(--radius-md); font-size: 0.875rem; color: var(--color-text); cursor: pointer; }
++  .boton:hover:not(:disabled) { background: var(--color-bg-tertiary); }
++  .boton:disabled { opacity: 0.4; cursor: default; }
++  .boton[data-tipo='si'] { border-color: transparent; background: var(--color-accent-amber); color: var(--color-on-accent); }
++  .boton[data-tipo='si']:hover:not(:disabled) { background: var(--color-accent-amber-hover); }
++  .boton[data-tipo='sigue'] { border-color: transparent; background: var(--color-accent); color: var(--color-on-accent); }
++  .boton[data-tipo='sigue']:hover:not(:disabled) { background: var(--color-accent-hover); }
++  @media (pointer: coarse) { .boton { min-height: 2.75rem; } }
++  .botones { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 0.875rem; }
++
++  .estado { display: inline-flex; align-items: baseline; gap: 0.5rem; font-size: 0.8125rem; color: var(--color-text-secondary); }
++  .estado::before { content: ''; flex-shrink: 0; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--color-text-tertiary); }
++  .estado[data-tono='anda']::before { background: var(--color-accent); animation: pulse-glow 1.4s ease-in-out infinite; }
++  .estado[data-tono='espera'] { color: var(--color-accent-amber); }
++  .estado[data-tono='espera']::before { background: var(--color-accent-amber); }
++  .estado[data-tono='bien']::before { background: var(--color-success); }
++  .estado[data-tono='mal'] { color: var(--color-error); }
++  .estado[data-tono='mal']::before { background: var(--color-error); }
++
++  .programar-donde { flex: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; min-width: 0; }
++  .programar-donde :is(select, input) { height: 2.125rem; max-width: 100%; padding: 0 0.625rem; border-radius: var(--radius-md); background: transparent; font-size: 0.8125rem; color: var(--color-text-secondary); }
++  .programar-donde :is(select, input):hover, .programar-donde input:focus { background: var(--color-bg-tertiary); color: var(--color-text); }
++  .programar-donde option { background: var(--color-surface); color: var(--color-text); }
++  .programar-donde input { flex: 1; min-width: 9rem; outline: none; }
++  .programar-nota { margin-top: 0.625rem; font-size: 0.8125rem; color: var(--color-text-secondary); }
++  .programar-error { margin-top: 0.75rem; font-size: 0.875rem; color: var(--color-error); }
++
++  .encargos li + li { border-top: 1px solid var(--color-border-subtle); }
++  .encargos button { display: grid; grid-template-columns: 1fr auto; gap: 0.125rem 1rem; width: 100%; padding: 0.625rem 0.5rem; margin: 0 -0.5rem; box-sizing: content-box; border-radius: var(--radius-md); text-align: left; cursor: pointer; }
++  .encargos button:hover { background: var(--color-bg-secondary); }
++  .encargos-titulo { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.9375rem; }
++  .encargos time { font-size: 0.8125rem; color: var(--color-text-tertiary); }
++  .encargos-proyecto { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.8125rem; color: var(--color-text-secondary); }
++
++  .ronda + .ronda { margin-top: 2.5rem; }
++  .ronda > * + * { margin-top: 1rem; }
++  .ronda-pedido { width: fit-content; max-width: 85%; margin-left: auto; padding: 0.625rem 0.875rem; border-radius: 1rem 1rem 0.25rem 1rem; background: var(--color-user-bubble); color: var(--color-user-bubble-text); font-size: 0.9375rem; white-space: pre-wrap; overflow-wrap: anywhere; }
++  .ronda-plan > summary { font-size: 0.8125rem; color: var(--color-text-secondary); cursor: pointer; }
++  .ronda-plan > summary:hover { color: var(--color-accent); }
++  .ronda-plan[open] > summary { margin-bottom: 0.5rem; }
++  .ronda-foto { display: block; width: 100%; border: 1px solid var(--color-border); border-radius: var(--radius-lg); overflow: hidden; cursor: pointer; }
++  .ronda-foto:hover { border-color: var(--color-accent); }
++  /* Con su forma ya reservada, la página no salta cuando llega la foto */
++  .ronda-foto img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; object-position: top; }
++
++  .programar-pasos > .enlace { margin-bottom: 0.375rem; }
++  .programar-pasos .pasos { margin-bottom: 0; }
++  .programar-pasos summary { list-style: none; }
++  .programar-pasos summary::-webkit-details-marker { display: none; }
++  .programar-pasos div.paso-linea { cursor: default; }
++  .programar-pasos div.paso-linea:hover { color: var(--color-text-secondary); }
++  .paso-nota { color: var(--color-text-tertiary); }
++  .programar-texto p { white-space: pre-line; }
++  .paso-dice { padding: 0.375rem 0; }
++  .paso-dice .prose { font-size: 0.875rem; }
++
++  .cambios h3 { font-size: 0.9375rem; }
++  .cambios li + li { border-top: 1px solid var(--color-border-subtle); }
++  .cambios summary { display: flex; align-items: baseline; gap: 0.625rem; padding: 0.4375rem 0; font-size: 0.8125rem; font-variant-numeric: tabular-nums; color: var(--color-text-secondary); cursor: pointer; }
++  .cambios summary:hover .cambios-archivo { color: var(--color-accent); }
++  .cambios-archivo { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 0.875rem; color: var(--color-text); }
++  .cambios-mas { color: var(--color-success); }
++  .cambios-menos { color: var(--color-error); }
++  .cambios details > p { padding-bottom: 0.625rem; font-size: 0.8125rem; color: var(--color-text-secondary); }
++  .parche { max-height: 24rem; margin-bottom: 0.625rem; padding: 0.5rem 0; overflow: auto; border-radius: var(--radius-md); background: var(--color-code-bg); font: 0.75rem/1.55 'Cascadia Code', Consolas, monospace; }
++  .parche span { display: block; width: max-content; min-width: 100%; padding: 0 0.75rem; }
++  .parche [data-tono='mas'] { background: color-mix(in srgb, var(--color-success) 14%, transparent); }
++  .parche [data-tono='menos'] { background: color-mix(in srgb, var(--color-error) 14%, transparent); }
++  .parche [data-tono='salto'] { color: var(--color-text-tertiary); }
++
++  .permiso-aqui { padding: 0.875rem 1rem 1rem; border: 1px solid var(--color-accent-amber); border-radius: var(--radius-lg); background: var(--color-accent-amber-subtle); font-size: 0.875rem; }
++  .permiso-aqui h3 { font-size: 1rem; }
++  .permiso-aqui > p { margin-top: 0.25rem; color: var(--color-text-secondary); }
++  .permiso-aqui pre { max-height: 14rem; margin-top: 0.625rem; padding: 0.625rem 0.75rem; overflow: auto; border-radius: var(--radius-md); background: var(--color-code-bg); font: 0.8125rem/1.5 'Cascadia Code', Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
++  /* Lo que apruebas o revisas, letra por letra: sin juntar «<=» en «≤» */
++  .permiso-aqui pre, .parche, .paso-dentro pre { font-variant-ligatures: none; }
++  .permiso-aqui label { display: flex; align-items: baseline; gap: 0.5rem; margin-top: 0.75rem; cursor: pointer; }
++  .permiso-aqui input { accent-color: var(--color-accent-amber); }
++
++  .programar-pie { position: sticky; bottom: -1px; margin-top: 1.5rem; padding: 1rem 0 1.25rem; background: linear-gradient(transparent, var(--color-bg) 1rem); }
++
 +  .sin-animaciones *,
 +  .sin-animaciones *::before,
 +  .sin-animaciones *::after {
@@ -5770,7 +6348,7 @@ index 16c8b54..ff7b62c 100644
      .hud-scan-beam::before,
      .hud-heartbeat,
      .hud-caret,
-@@ -754,3 +1081,21 @@
+@@ -754,3 +1166,21 @@
    background: var(--color-accent);
    text-decoration: none;
  }
@@ -8014,15 +8592,15 @@ index 0000000..2850e30
 +});
 diff --git a/frontend/src/lib/pasos.ts b/frontend/src/lib/pasos.ts
 new file mode 100644
-index 0000000..ee81274
+index 0000000..2deb6c8
 --- /dev/null
 +++ b/frontend/src/lib/pasos.ts
-@@ -0,0 +1,171 @@
+@@ -0,0 +1,178 @@
 +// Lo que hace JARVIS, contado como lo diría una persona: «Ha buscado archivos: factura», no buscar_archivos({…}).
 +// Lo usan el chat y Actividad.
 +import {
 +  AppWindow, Bell, Brain, BrainCircuit, Calculator, CalendarClock, CalendarDays, CalendarX, CloudSun, Cpu, FilePen, FileText,
-+  FolderInput, FolderOpen, FolderSearch, Gauge, GitBranch, GitCommitHorizontal, Globe, LayoutGrid, ListChecks, Mail, MailOpen,
++  FolderInput, FolderOpen, FolderSearch, Gauge, GitBranch, GitCommitHorizontal, Globe, Hammer, LayoutGrid, ListChecks, Mail, MailOpen,
 +  Monitor, Music, Server, SquareTerminal, Volume2, Wifi, Wrench, type LucideIcon,
 +} from 'lucide-react';
 +import type { Evento } from './jarvis';
@@ -8120,6 +8698,12 @@ index 0000000..ee81274
 +  recordar: { icono: Bell, accion: [PONER, 'un recordatorio'], detalle: (a) => entre(texto(a, 'que'), texto(a, 'cuando')) },
 +  listar_tareas: { icono: ListChecks, accion: [MIRAR, 'las tareas programadas'] },
 +  cancelar_tarea: { icono: CalendarX, accion: [['Cancelando', 'cancelado', 'cancelar'], 'una tarea'], detalle: (a) => texto(a, 'nombre') },
++  programar: {
++    icono: Hammer, accion: [['Programando', 'programado', 'programar'], ''],
++    detalle: (a) => [texto(a, 'proyecto'), texto(a, 'que') || texto(a, 'pedido')].filter(Boolean).join(': '),
++  },
++  programar_orden: { icono: SquareTerminal, accion: [EJECUTAR, 'una orden en un proyecto'], detalle: (a) => texto(a, 'orden') },
++  programar_web: { icono: Globe, accion: [['Abriendo', 'abierto', 'abrir'], 'una página de internet'], detalle: (a) => texto(a, 'url') },
 +};
 +
 +/** Los argumentos como objeto. Actividad los recorta: de un JSON a medias se saca lo que se pueda. */
@@ -8147,7 +8731,8 @@ index 0000000..ee81274
 +}
 +
 +export function describirPaso(herramienta: string, argumentos = ''): Paso {
-+  const h = HERRAMIENTAS[herramienta] ?? {
++  // «programar:shell», «programar:write»…: lo que hace dentro de un proyecto; qué ha sido va en los datos.
++  const h = HERRAMIENTAS[herramienta.replace(/^programar:.*/, 'programar')] ?? {
 +    icono: Wrench, accion: [['Usando', 'usado', 'usar'], herramienta.replace(/_/g, ' ')] as Accion,
 +  };
 +  const a = leerArgumentos(argumentos);
@@ -8188,6 +8773,283 @@ index 0000000..ee81274
 +    }
 +    return true;
 +  });
++}
+diff --git a/frontend/src/lib/programar.test.ts b/frontend/src/lib/programar.test.ts
+new file mode 100644
+index 0000000..929db6f
+--- /dev/null
++++ b/frontend/src/lib/programar.test.ts
+@@ -0,0 +1,67 @@
++import { afterEach, describe, expect, it, vi } from 'vitest';
++import type { PendingApproval } from './api';
++import { abrirWeb, CambiosTuyos, corto, deshacer, leerParches, pedidoAqui, responderPlan, seguir, ServidorParado, situacion } from './programar';
++
++const servidor = (estado: number, cuerpo: unknown) => {
++  const f = vi.fn(async (_url: string, _o?: RequestInit) => new Response(JSON.stringify(cuerpo), { status: estado }));
++  vi.stubGlobal('fetch', f);
++  return f;
++};
++afterEach(() => vi.unstubAllGlobals());
++
++describe('en qué está', () => {
++  it('dice lo que espera antes que lo que hace', () => {
++    expect(situacion({ estado: 'trabajando', aviso: '' })).toEqual({ texto: 'Trabajando', tono: 'anda' });
++    expect(situacion({ estado: 'trabajando', aviso: 'Sin cupo gratis por ahora: sigo en 40 s' })).toEqual({ texto: 'Sin cupo gratis por ahora: sigo en 40 s', tono: 'anda' });
++    expect(situacion({ estado: 'trabajando', aviso: 'Espero tu permiso' })).toEqual({ texto: 'Espera tu permiso', tono: 'espera' });
++    expect(situacion({ estado: 'plan', aviso: '' })).toEqual({ texto: 'Espera tu sí', tono: 'espera' });
++  });
++  it('acorta un pedido largo sin partir palabras', () => {
++    expect(corto('Una web', 10)).toBe('Una web');
++    expect(corto('Una web de setas', 12)).toBe('Una web de…');
++  });
++});
++
++it('la campana solo calla si el permiso es del encargo que tienes delante', () => {
++  const p = { payload: { encargo: 'a1' } } as unknown as PendingApproval;
++  expect(pedidoAqui(p, { pathname: '/programar', search: '?encargo=a1' })).toBe(true);
++  expect(pedidoAqui(p, { pathname: '/programar', search: '?encargo=b2' })).toBe(false);
++  expect(pedidoAqui(p, { pathname: '/', search: '?encargo=a1' })).toBe(false);
++  expect(pedidoAqui({ payload: {} } as unknown as PendingApproval, { pathname: '/programar', search: '' })).toBe(false);
++});
++
++describe('hablar con el servidor', () => {
++  it('aprobar, descartar y seguir', async () => {
++    const f = servidor(200, { id: 'a/b' });
++    await responderPlan('a/b', true);
++    await responderPlan('a/b', false);
++    await seguir('a/b');
++    expect(f.mock.calls.map(([url, o]) => [String(url).split('/v1/jarvis')[1], o?.method, o?.body])).toEqual([
++      ['/programar/a%2Fb/aprobar', 'POST', '{}'], ['/programar/a%2Fb/descartar', 'POST', '{}'], ['/programar/a%2Fb/seguir', 'POST', '{"pedido":""}'],
++    ]);
++  });
++  it('los cambios, por archivo', async () => {
++    servidor(200, { cambios: [{ archivo: 'a.js', parche: '@@' }] });
++    expect((await leerParches('x', 0)).get('a.js')).toBe('@@');
++  });
++  it('deshacer avisa si se perdería algo tuyo', async () => {
++    servidor(409, { detail: { texto: 'Has cambiado a.css después', tuyos: ['a.css'] } });
++    await expect(deshacer('x')).rejects.toThrow(CambiosTuyos);
++    servidor(409, { detail: 'No hay nada que deshacer' });
++    const e = await deshacer('x').catch((x: Error) => x);
++    expect(e).not.toBeInstanceOf(CambiosTuyos);
++    expect((e as Error).message).toBe('No hay nada que deshacer');
++    const f = servidor(200, { id: 'x' });
++    expect(await deshacer('x', true)).toEqual({ id: 'x' });
++    expect(f.mock.calls[0][1]?.body).toBe('{"aunque":true}');
++  });
++  it('abrir una web con su servidor parado dice qué hay que ejecutar', async () => {
++    servidor(409, { detail: { texto: 'Su servidor está parado', arrancar: ['node s.js'] } });
++    const e = await abrirWeb('x').catch((x: Error) => x);
++    expect(e).toBeInstanceOf(ServidorParado);
++    expect((e as ServidorParado).ordenes).toEqual(['node s.js']);
++    const f = servidor(200, { url: 'http://localhost:3000/' });
++    expect(await abrirWeb('x', true)).toBe('http://localhost:3000/');
++    expect(f.mock.calls[0][1]?.body).toBe('{"que":"web","arrancar":true}');
++  });
++});
+diff --git a/frontend/src/lib/programar.ts b/frontend/src/lib/programar.ts
+new file mode 100644
+index 0000000..88e71fc
+--- /dev/null
++++ b/frontend/src/lib/programar.ts
+@@ -0,0 +1,198 @@
++// «Programar»: encargarle webs y programas. Lo sirve jarvis_ext/programar/rutas.py.
++import { useCallback, useEffect, useRef, useState } from 'react';
++import { apiFetch, getBase, type PendingApproval } from './api';
++import { pedir } from './jarvis';
++
++export type EstadoRonda =
++  | 'planeando' | 'plan' | 'trabajando' | 'hecho' | 'parado' | 'fallo' | 'deshecho' | 'descartado' | 'cambiado';
++
++export interface PasoHecho {
++  /** La herramienta, o 'dice' si es algo que ha contado. */
++  tipo: string;
++  texto: string;
++  estado: 'en marcha' | 'bien' | 'mal';
++  detalle: string;
++}
++
++export interface Cambio {
++  archivo: string;
++  estado: string;
++  mas: number;
++  menos: number;
++  cortado: boolean;
++}
++
++export interface Ronda {
++  pedido: string;
++  estado: EstadoRonda;
++  plan: string;
++  resumen: string;
++  /** Qué está esperando. */
++  aviso: string;
++  error: string;
++  pasos: PasoHecho[];
++  cambios: Cambio[];
++  peticiones: number;
++}
++
++export interface Encargo {
++  id: string;
++  proyecto: string;
++  titulo: string;
++  rondas: Ronda[];
++  /** Cuándo se hizo la foto de la web, si hay. */
++  foto: number | null;
++  /** Qué ronda se desharía. */
++  deshace: number | null;
++  tiene_web: boolean;
++}
++
++export interface ResumenEncargo {
++  id: string;
++  proyecto: string;
++  titulo: string;
++  estado: EstadoRonda;
++  aviso: string;
++  /** Segundos. */
++  cambiado: number;
++}
++
++export interface Taller {
++  activo: boolean;
++  /** Por qué no se puede usar ahora. */
++  problema: string | null;
++  carpeta: string;
++  proyectos: { nombre: string; bloqueo: string | null }[];
++  encargos: ResumenEncargo[];
++  /** Programas que siguen funcionando, como el servidor de una web. */
++  abiertos: { proyecto: string; orden: string }[];
++  hoy: number;
++  max_dia: number;
++  en_el_pc: boolean;
++}
++
++export type Tono = 'anda' | 'espera' | 'bien' | 'mal' | 'nada';
++
++const PERMISO = 'Espero tu permiso';
++const SITUACIONES: Record<EstadoRonda, readonly [string, Tono]> = {
++  planeando: ['Preparando el plan', 'anda'],
++  plan: ['Espera tu sí', 'espera'],
++  trabajando: ['Trabajando', 'anda'],
++  hecho: ['Hecho', 'bien'],
++  parado: ['Parado', 'nada'],
++  fallo: ['No ha podido', 'mal'],
++  deshecho: ['Deshecho', 'nada'],
++  descartado: ['Descartado', 'nada'],
++  cambiado: ['Plan cambiado', 'nada'],
++};
++
++/** Un pedido largo, en una línea y sin partir palabras. */
++export const corto = (t: string, max = 80) => (t.length <= max ? t : `${t.slice(0, max).replace(/\s+\S*$/, '')}…`);
++export const enMarcha = (estado: EstadoRonda) => estado === 'planeando' || estado === 'trabajando';
++export const pidePermiso = (r: { aviso: string }) => r.aviso === PERMISO;
++
++export function situacion(r: { estado: EstadoRonda; aviso: string }): { texto: string; tono: Tono } {
++  if (pidePermiso(r)) return { texto: 'Espera tu permiso', tono: 'espera' };
++  const [texto, tono] = SITUACIONES[r.estado];
++  return { texto: r.aviso || texto, tono };
++}
++
++const ruta = (id: string) => `/programar/${encodeURIComponent(id)}`;
++const con = (cuerpo: object): RequestInit => ({
++  method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo),
++});
++
++export const leerTaller = () => pedir<Taller>('/programar');
++export const leerEncargo = (id: string) => pedir<Encargo>(ruta(id));
++export const leerParches = (id: string, ronda: number) =>
++  pedir<{ cambios: { archivo: string; parche: string }[] }>(`${ruta(id)}/cambios/${ronda}`)
++    .then((d) => new Map(d.cambios.map((c) => [c.archivo, c.parche])));
++export const encargar = (pedido: string, proyecto: string, crear: boolean) =>
++  pedir<Encargo>('/programar', con({ pedido, proyecto, crear }));
++/** Sin pedido, sigue lo que se cortó. */
++export const seguir = (id: string, pedido = '') => pedir<Encargo>(`${ruta(id)}/seguir`, con({ pedido }));
++export const responderPlan = (id: string, si: boolean) => pedir<Encargo>(`${ruta(id)}/${si ? 'aprobar' : 'descartar'}`, con({}));
++export const parar = (id: string) => pedir<Encargo>(`${ruta(id)}/parar`, con({}));
++export const noPreguntarMas = (id: string, orden: string) => pedir<Encargo>(`${ruta(id)}/sin-preguntar`, con({ orden }));
++export const abrirCarpeta = (id: string) => pedir(`${ruta(id)}/abrir`, con({ que: 'carpeta' }));
++export const borrarEncargo = (id: string) => pedir(ruta(id), { method: 'DELETE' });
++export const cerrarProgramas = () => pedir('/programar/cerrar', { method: 'POST' });
++export const urlFoto = (e: Encargo) => `${getBase()}/v1/jarvis${ruta(e.id)}/foto?v=${e.foto}`;
++
++/** Has tocado archivos después de que acabara: deshacer también borraría lo tuyo. */
++export class CambiosTuyos extends Error {}
++
++/** Para ver la aplicación hay que ejecutar estas órdenes, las de su servidor. */
++export class ServidorParado extends Error {
++  ordenes: string[];
++  constructor(texto: string, ordenes: string[]) {
++    super(texto);
++    this.ordenes = ordenes;
++  }
++}
++
++/** Como «pedir», para lo que puede necesitar que decidas algo antes. */
++async function intentar<T>(id: string, que: string, cuerpo: object): Promise<T> {
++  const r = await apiFetch(`/v1/jarvis${ruta(id)}/${que}`, con(cuerpo));
++  const d = await r.json().catch(() => null);
++  if (r.ok) return d as T;
++  if (d?.detail?.tuyos) throw new CambiosTuyos(d.detail.texto);
++  if (d?.detail?.arrancar) throw new ServidorParado(d.detail.texto, d.detail.arrancar);
++  throw new Error(typeof d?.detail === 'string' ? d.detail : `Error ${r.status}`);
++}
++
++export const deshacer = (id: string, aunque = false) => intentar<Encargo>(id, 'deshacer', { aunque });
++export const abrirWeb = (id: string, arrancar = false) => intentar<{ url: string }>(id, 'abrir', { que: 'web', arrancar }).then((d) => d.url);
++
++/** El permiso ya se pide dentro de la página que tienes delante: la campana no tiene que abrirse encima. */
++export function pedidoAqui(p: PendingApproval, lugar: { pathname: string; search: string }): boolean {
++  const encargo = p.payload?.encargo;
++  return !!encargo && lugar.pathname === '/programar' && new URLSearchParams(lugar.search).get('encargo') === encargo;
++}
++
++/** Lo que dice el servidor, al día: al entrar, al volver a la ventana y cada `cada(d)` ms. */
++export function useAlDia<T>(leer: () => Promise<T>, cada: (d: T) => number) {
++  const [datos, setDatos] = useState<T | null>(null);
++  const [fallo, setFallo] = useState('');
++  const turno = useRef(0);
++  const mirar = useRef<() => void>(() => undefined);
++  const poner = useCallback((d: T) => {
++    turno.current += 1; // lo que venga de camino ya es viejo
++    setDatos(d);
++    mirar.current();
++  }, []);
++  useEffect(() => {
++    let vivo = true;
++    let temporizador: ReturnType<typeof setTimeout>;
++    const paso = async () => {
++      clearTimeout(temporizador);
++      const mio = ++turno.current;
++      let espera = 5000;
++      if (!document.hidden) {
++        try {
++          const d = await leer();
++          if (!vivo || mio !== turno.current) return;
++          setDatos(d);
++          setFallo('');
++          espera = cada(d);
++        } catch (e) {
++          if (!vivo || mio !== turno.current) return;
++          setFallo((e as Error).message);
++        }
++      }
++      temporizador = setTimeout(paso, espera);
++    };
++    mirar.current = () => { clearTimeout(temporizador); temporizador = setTimeout(paso, 300); };
++    const alVolver = () => void paso();
++    void paso();
++    window.addEventListener('focus', alVolver);
++    document.addEventListener('visibilitychange', alVolver);
++    return () => {
++      vivo = false;
++      clearTimeout(temporizador);
++      window.removeEventListener('focus', alVolver);
++      document.removeEventListener('visibilitychange', alVolver);
++    };
++  }, [leer, cada]);
++  return { datos, fallo, poner };
 +}
 diff --git a/frontend/src/lib/rehype-citations.ts b/frontend/src/lib/rehype-citations.ts
 index 18332d1..5d86700 100644
@@ -12000,6 +12862,267 @@ index 0000000..2c25c8b
 +      </ul>
 +    </Pagina>
 +  );
++}
+diff --git a/frontend/src/pages/ProgramarPage.tsx b/frontend/src/pages/ProgramarPage.tsx
+new file mode 100644
+index 0000000..31b966a
+--- /dev/null
++++ b/frontend/src/pages/ProgramarPage.tsx
+@@ -0,0 +1,255 @@
++import { useCallback, useEffect, useRef, useState } from 'react';
++import { ArrowLeft, Gamepad2, Store, Trash2, Wallet } from 'lucide-react';
++import { useNavigate, useSearchParams } from 'react-router';
++import { Aviso, Pagina, Tarjeta } from '../components/Jarvis/Pagina';
++import { Caja } from '../components/Programar/Caja';
++import { Arrancar, PermisosAqui } from '../components/Programar/PermisosAqui';
++import { UnaRonda } from '../components/Programar/UnaRonda';
++import { dia, hora } from '../lib/fechas';
++import { enEstePc } from '../lib/imagenes';
++import {
++  abrirCarpeta, abrirWeb, borrarEncargo, CambiosTuyos, cerrarProgramas, corto, deshacer, encargar, enMarcha, leerEncargo, leerTaller, parar,
++  pidePermiso, responderPlan, seguir, ServidorParado, situacion, urlFoto, useAlDia, type Encargo, type ResumenEncargo, type Taller,
++} from '../lib/programar';
++
++const IDEAS = [
++  { Icono: Store, texto: 'Una web para mi negocio, con los horarios y un mapa de cómo llegar' },
++  { Icono: Gamepad2, texto: 'Un juego de la serpiente que se pueda jugar en el móvil' },
++  { Icono: Wallet, texto: 'Una app para apuntar mis gastos y ver en qué se me va el dinero' },
++];
++
++const cuando = (segundos: number) => {
++  const d = dia(segundos * 1000);
++  return d === 'Hoy' ? hora(segundos * 1000) : d;
++};
++
++function Fila({ e, abrir }: { e: ResumenEncargo; abrir: () => void }) {
++  const { texto, tono } = situacion(e);
++  return (
++    <li>
++      <button type="button" onClick={abrir}>
++        <span className="encargos-titulo">{e.titulo}</span>
++        <time dateTime={new Date(e.cambiado * 1000).toISOString()}>{cuando(e.cambiado)}</time>
++        <span className="encargos-proyecto">{e.proyecto}</span>
++        <span className="estado" data-tono={tono}>{texto}</span>
++      </button>
++    </li>
++  );
++}
++
++export function Lista({ t, fallo, abrir }: { t: Taller | null; fallo: string; abrir: (id: string) => void }) {
++  const [texto, setTexto] = useState('');
++  const [proyecto, setProyecto] = useState('');
++  const [nombre, setNombre] = useState('');
++  const [ocupado, setOcupado] = useState(false);
++  const [error, setError] = useState('');
++  const mandar = async () => {
++    setOcupado(true);
++    setError('');
++    try {
++      abrir((await encargar(texto, proyecto || nombre, !proyecto)).id);
++    } catch (e) {
++      setError((e as Error).message);
++      setOcupado(false);
++    }
++  };
++  return (
++    <Pagina titulo="Programar" texto="Pídele una web, una app o un cambio en un proyecto tuyo. Primero te enseña el plan: no toca nada hasta que lo apruebas, y se puede deshacer.">
++      {(fallo || t?.problema) && <Aviso>{fallo || t?.problema}</Aviso>}
++      {t?.activo && (
++        <>
++          <Caja texto={texto} setTexto={setTexto} mandar={() => void mandar()} ocupado={ocupado} etiqueta="Qué quieres que programe" pista="¿Qué quieres que haga? Cuéntaselo con detalle: qué tiene que salir y qué se podrá hacer.">
++            <div className="programar-donde">
++              <select value={proyecto} onChange={(e) => setProyecto(e.target.value)} aria-label="Dónde">
++                <option value="">Proyecto nuevo</option>
++                {t.proyectos.map((p) => (
++                  <option key={p.nombre} value={p.nombre} disabled={!!p.bloqueo} title={p.bloqueo ?? undefined}>
++                    {p.bloqueo ? `${p.nombre} (no se puede)` : p.nombre}
++                  </option>
++                ))}
++              </select>
++              {!proyecto && (
++                <input value={nombre} maxLength={60} onChange={(e) => setNombre(e.target.value)} aria-label="Nombre de la carpeta" placeholder="Nombre de la carpeta, si quieres ponérselo" />
++              )}
++            </div>
++          </Caja>
++          {error && <p role="alert" className="programar-error">{error}</p>}
++          {proyecto && (
++            <p className="programar-nota">
++              Lo hacen modelos gratis de Internet: los archivos que lean de «{proyecto}» salen de tu ordenador, y pueden guardarlos. Los de contraseñas no los abren.
++            </p>
++          )}
++          {t.encargos.length === 0 ? (
++            <div className="ideas mt-8 !justify-start">
++              {IDEAS.map(({ Icono, texto: idea }) => (
++                <button key={idea} type="button" onClick={() => setTexto(idea)}><Icono size={16} aria-hidden="true" />{idea}</button>
++              ))}
++            </div>
++          ) : (
++            <div className="mt-8">
++              <Tarjeta titulo="Lo que le has pedido">
++                <ul className="encargos">{t.encargos.map((e) => <Fila key={e.id} e={e} abrir={() => abrir(e.id)} />)}</ul>
++              </Tarjeta>
++            </div>
++          )}
++          {t.abiertos.length > 0 && <Abiertos programas={t.abiertos} />}
++          <p className="programar-nota">Hoy lleva {t.hoy} de {t.max_dia} peticiones a los modelos gratis.</p>
++        </>
++      )}
++    </Pagina>
++  );
++}
++
++/** Lo que hay en marcha para que uses una web con servidor propio. */
++function Abiertos({ programas }: { programas: Taller['abiertos'] }) {
++  const [error, setError] = useState('');
++  return (
++    <Tarjeta titulo="Sigue funcionando">
++      <ul className="programar-nota !mt-0">{programas.map((p) => <li key={`${p.proyecto} ${p.orden}`}>{p.proyecto}: <code>{p.orden}</code></li>)}</ul>
++      <div className="botones">
++        <button type="button" className="boton" onClick={() => cerrarProgramas().catch((e: Error) => setError(e.message))}>Cerrarlo</button>
++      </div>
++      {error && <p role="alert" className="programar-error">{error}</p>}
++    </Tarjeta>
++  );
++}
++
++type Duda = '' | 'deshacer' | 'tuyos' | 'borrar';
++
++function Detalle({ id, volver }: { id: string; volver: () => void }) {
++  const leer = useCallback(() => leerEncargo(id), [id]);
++  const cada = useCallback((e: Encargo) => (enMarcha(e.rondas[e.rondas.length - 1].estado) ? 1000 : 5000), []);
++  const { datos: e, fallo, poner } = useAlDia(leer, cada);
++  const [texto, setTexto] = useState('');
++  const [ocupado, setOcupado] = useState(false);
++  const [error, setError] = useState('');
++  const [duda, setDuda] = useState<Duda>('');
++  const [parado, setParado] = useState<string[]>([]); // las órdenes de su servidor, esperando tu sí
++  const panel = useRef<HTMLDivElement>(null);
++  const abajo = useRef(true); // sigue lo que va haciendo, salvo que hayas subido a leer
++
++  const r = e?.rondas[e.rondas.length - 1];
++  // Solo baja si hay algo nuevo: si no, saltaría cada vez que se pone al día mientras lees un cambio
++  const nuevo = r && `${e?.rondas.length} ${r.estado} ${r.aviso} ${r.pasos.length} ${r.pasos[r.pasos.length - 1]?.texto.length}`;
++  useEffect(() => {
++    const p = panel.current;
++    if (p && abajo.current) p.scrollTop = p.scrollHeight;
++  }, [nuevo, duda]);
++
++  const haz = async (f: () => Promise<Encargo | void>) => {
++    setOcupado(true);
++    setError('');
++    setDuda('');
++    abajo.current = true;
++    try {
++      const nuevo = await f();
++      if (nuevo) poner(nuevo);
++      setParado([]);
++    } catch (exc) {
++      if (exc instanceof CambiosTuyos) setDuda('tuyos');
++      setParado(exc instanceof ServidorParado ? exc.ordenes : []);
++      setError(exc instanceof ServidorParado ? '' : (exc as Error).message);
++    } finally {
++      setOcupado(false);
++    }
++  };
++  const verWeb = (arrancar = false) => haz(async () => {
++    const url = await abrirWeb(id, arrancar);
++    // Si ha tardado en arrancar, el navegador ya no deja abrir otra ventana: tiene que ser al pulsar
++    if (navigator.userActivation?.isActive === false) throw new Error('Ya está en marcha. Pulsa otra vez «Abrir la web».');
++    window.open(url, '_blank', 'noreferrer');
++  });
++  const pedirMas = () => haz(async () => {
++    const nuevo = await seguir(id, texto);
++    setTexto('');
++    return nuevo;
++  });
++
++  const trabaja = !!r && enMarcha(r.estado);
++  const cortado = r?.estado === 'parado' || r?.estado === 'fallo';
++  const acabado = !!r && !trabaja && r.estado !== 'plan';
++  return (
++    <div
++      ref={panel}
++      className="flex-1 overflow-y-auto px-4 md:px-6 pt-6"
++      onScroll={(ev) => { const p = ev.currentTarget; abajo.current = p.scrollHeight - p.scrollTop - p.clientHeight < 120; }}
++    >
++      <div className="max-w-3xl mx-auto min-h-full flex flex-col">
++        <header className="flex items-center gap-2 mb-8 pr-12">
++          <button type="button" className="barra-boton shrink-0" onClick={volver} aria-label="Volver a Programar" title="Volver"><ArrowLeft size={18} /></button>
++          <h1 className="text-2xl font-light leading-tight truncate">{e?.proyecto ?? 'Programar'}</h1>
++          {e && !trabaja && (
++            <button type="button" className="barra-boton shrink-0" onClick={() => setDuda('borrar')} aria-label="Quitar de la lista" title="Quitar de la lista"><Trash2 size={16} /></button>
++          )}
++        </header>
++        {fallo && <Aviso>{fallo}</Aviso>}
++        {duda === 'borrar' && (
++          <div className="mb-6">
++            <p className="programar-nota !mt-0">Se quita esta conversación, y con ella poder deshacer. Los archivos del proyecto se quedan como están.</p>
++            <div className="botones">
++              <button type="button" className="boton" onClick={() => void haz(async () => { await borrarEncargo(id); volver(); })}>Quitarla</button>
++              <button type="button" className="boton" onClick={() => setDuda('')}>Cancelar</button>
++            </div>
++          </div>
++        )}
++        {e && r && (
++          <>
++            {e.rondas.map((_, i) => (
++              <UnaRonda key={i} e={e} i={i}>
++                {i === e.rondas.length - 1 && acabado && e.foto && r.estado !== 'deshecho' && (enEstePc() && e.tiene_web
++                  ? <button type="button" className="ronda-foto" onClick={() => void verWeb()} title="Abrir la web"><img src={urlFoto(e)} alt="Cómo ha quedado la web" /></button>
++                  : <a className="ronda-foto" href={urlFoto(e)} target="_blank" rel="noreferrer"><img src={urlFoto(e)} alt="Cómo ha quedado la web" /></a>)}
++              </UnaRonda>
++            ))}
++            {pidePermiso(r) && <div className="mt-4"><PermisosAqui id={id} alContestar={() => poner(e)} /></div>}
++            <div className="botones">
++              {r.estado === 'plan' && (
++                <>
++                  <button type="button" className="boton" data-tipo="si" disabled={ocupado} onClick={() => void haz(() => responderPlan(id, true))}>Hazlo</button>
++                  <button type="button" className="boton" disabled={ocupado} onClick={() => void haz(() => responderPlan(id, false))}>Descartar</button>
++                </>
++              )}
++              {trabaja && <button type="button" className="boton" disabled={ocupado} onClick={() => void haz(() => parar(id))}>Parar</button>}
++              {cortado && <button type="button" className="boton" data-tipo="sigue" disabled={ocupado} onClick={() => void haz(() => seguir(id))}>Seguir</button>}
++              {acabado && enEstePc() && e.tiene_web && <button type="button" className="boton" disabled={ocupado} onClick={() => void verWeb()}>Abrir la web</button>}
++              {acabado && enEstePc() && r.estado !== 'descartado' && <button type="button" className="boton" disabled={ocupado} onClick={() => void haz(async () => { await abrirCarpeta(id); })}>Abrir la carpeta</button>}
++              {acabado && e.deshace !== null && duda === '' && <button type="button" className="boton" disabled={ocupado} onClick={() => setDuda('deshacer')}>Deshacer</button>}
++              {trabaja && r.peticiones > 0 && <span className="programar-nota !mt-0">{r.peticiones === 1 ? '1 petición' : `${r.peticiones} peticiones`}</span>}
++            </div>
++            {parado.length > 0 && <div className="mt-4"><Arrancar ordenes={parado} ocupado={ocupado} si={() => void verWeb(true)} no={() => setParado([])} /></div>}
++            {error && <p role="alert" className="programar-error whitespace-pre-line">{error}</p>}
++            {(duda === 'deshacer' || duda === 'tuyos') && e.deshace !== null && (
++              <div>
++                {duda === 'deshacer' && <p className="programar-nota">Los archivos vuelven a como estaban antes de «{corto(e.rondas[e.deshace].pedido)}».</p>}
++                <div className="botones">
++                  <button type="button" className="boton" onClick={() => void haz(() => deshacer(id, duda === 'tuyos'))}>{duda === 'tuyos' ? 'Deshacer y perder también lo mío' : 'Deshacer'}</button>
++                  <button type="button" className="boton" onClick={() => { setDuda(''); setError(''); }}>Cancelar</button>
++                </div>
++              </div>
++            )}
++            {!trabaja && (
++              <div className="programar-pie mt-auto">
++                <Caja texto={texto} setTexto={setTexto} mandar={() => void pedirMas()} ocupado={ocupado} etiqueta="Qué más quieres" pista={r.estado === 'plan' ? '¿Cambiarías algo del plan?' : '¿Qué cambio o qué añado?'} />
++              </div>
++            )}
++          </>
++        )}
++      </div>
++    </div>
++  );
++}
++
++const SIEMPRE = () => 4000;
++
++function ListaViva({ abrir }: { abrir: (id: string) => void }) {
++  const { datos, fallo } = useAlDia(leerTaller, SIEMPRE);
++  return <Lista t={datos} fallo={fallo} abrir={abrir} />;
++}
++
++export function ProgramarPage() {
++  const navigate = useNavigate();
++  const id = useSearchParams()[0].get('encargo');
++  return id
++    ? <Detalle key={id} id={id} volver={() => navigate('/programar')} />
++    : <ListaViva abrir={(nuevo) => navigate(`/programar?encargo=${encodeURIComponent(nuevo)}`)} />;
 +}
 diff --git a/frontend/src/pages/SettingsPage.memory.test.tsx b/frontend/src/pages/SettingsPage.memory.test.tsx
 index 22f12ff..16eddc7 100644

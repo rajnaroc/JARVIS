@@ -21,6 +21,7 @@
     POST   /v1/jarvis/imagenes        adjunta una imagen y devuelve su número (ver imagenes_web.py)
     POST   /v1/jarvis/imagenes/pantalla   adjunta lo que hay en la pantalla; solo desde este PC
     GET, DELETE /v1/jarvis/imagenes/{id}
+           /v1/jarvis/programar       hacer webs y programas (ver programar/rutas.py)
     WS     /v1/jarvis/voz             escucha continua de la ventana (ver voz_web.py)
     POST   /v1/jarvis/vincular        cambia un código por una sesión
 """
@@ -35,11 +36,13 @@ from typing import Any
 
 import httpx
 import psutil
+from fastapi import Request
 
 from jarvis_ext import avisos, freellmapi, imagenes_web, nube, ordenes, pensar, push, recordatorios, remoto, seleccion, voz_web
-from jarvis_ext.config import FreeLLMAPIConfig, ImagenesConfig, NubeConfig, VozConfig
+from jarvis_ext.config import FreeLLMAPIConfig, ImagenesConfig, NubeConfig, ProgramarConfig, VozConfig
 from jarvis_ext.herramientas.sistema import leer_gpu
 from jarvis_ext.pausa import Guardia
+from jarvis_ext.programar import encargos, rutas
 
 
 def medir() -> dict[str, Any]:
@@ -112,7 +115,7 @@ def leer_auditoria(registro: Any, cuantas: int) -> dict[str, Any]:
 
 def crear_router(guardia: Guardia, dispositivos: Any, nube_cfg: NubeConfig | None = None,
                  voz_cfg: VozConfig | None = None, libre_cfg: FreeLLMAPIConfig | None = None,
-                 imagenes_cfg: ImagenesConfig | None = None) -> Any:
+                 imagenes_cfg: ImagenesConfig | None = None, programar_cfg: ProgramarConfig | None = None) -> Any:
     from fastapi import APIRouter, Body, HTTPException, Query
     from openjarvis.core.paths import get_config_dir
 
@@ -156,8 +159,9 @@ def crear_router(guardia: Guardia, dispositivos: Any, nube_cfg: NubeConfig | Non
     def tareas() -> dict[str, Any]:
         from jarvis_ext import automatizacion
 
-        r = recordatorios.activos()
-        return {**automatizacion.resumen(automatizacion.Planificador.registro), "recordatorios": r.lista() if r else []}
+        r, taller = recordatorios.activos(), encargos.actual()
+        return {**automatizacion.resumen(automatizacion.Planificador.registro), "recordatorios": r.lista() if r else [],
+                "programando": bool(taller and taller.trabajando())}
 
     @router.delete("/recordatorios/{id_}")
     def quitar_recordatorio(id_: str) -> dict[str, Any]:
@@ -175,8 +179,10 @@ def crear_router(guardia: Guardia, dispositivos: Any, nube_cfg: NubeConfig | Non
         return {"cancelada": agente}
 
     @router.post("/orden")
-    def orden(texto: str = Body(embed=True, max_length=20_000)) -> dict[str, Any]:
+    def orden(request: Request, texto: str = Body(embed=True, max_length=20_000)) -> dict[str, Any]:
         """Qué ha pasado, o null si no es una orden corta y tiene que contestar un modelo."""
+        if taller := encargos.actual():
+            taller.en_puerto(request.scope["server"][1])
         return {"respuesta": ordenes.atender(texto)}
 
     nube_cfg = nube_cfg or NubeConfig()
@@ -187,6 +193,7 @@ def crear_router(guardia: Guardia, dispositivos: Any, nube_cfg: NubeConfig | Non
     pensar.anadir_rutas(router, guardia)
     seleccion.anadir_rutas(router)
     imagenes_web.anadir_rutas(router, imagenes_cfg or ImagenesConfig())
+    rutas.montar(router, programar_cfg or ProgramarConfig(), libre_cfg, guardia)
     voz_web.anadir_rutas(router, voz_cfg or VozConfig(), guardia)
     remoto.anadir_rutas(router, dispositivos, avisos.en_segundo_plano)
     moviles = push.Avisos(get_config_dir() / "push.db", lambda: {d.id for d in dispositivos.lista()})
@@ -197,7 +204,8 @@ def crear_router(guardia: Guardia, dispositivos: Any, nube_cfg: NubeConfig | Non
 
 def instalar(guardia: Guardia, dispositivos: Any = None, nombres: Any = None,
              nube_cfg: NubeConfig | None = None, voz_cfg: VozConfig | None = None,
-             libre_cfg: FreeLLMAPIConfig | None = None, imagenes_cfg: ImagenesConfig | None = None) -> None:
+             libre_cfg: FreeLLMAPIConfig | None = None, imagenes_cfg: ImagenesConfig | None = None,
+             programar_cfg: ProgramarConfig | None = None) -> None:
     """Hace que create_app de OpenJarvis incluya las rutas de JARVIS. Idempotente."""
     from openjarvis.server import app as modulo
 
@@ -208,7 +216,7 @@ def instalar(guardia: Guardia, dispositivos: Any = None, nombres: Any = None,
     def create_app(*args: Any, **kwargs: Any) -> Any:
         app = original(*args, **kwargs)
         antes = len(app.router.routes)
-        app.include_router(crear_router(guardia, dispositivos, nube_cfg, voz_cfg, libre_cfg, imagenes_cfg))
+        app.include_router(crear_router(guardia, dispositivos, nube_cfg, voz_cfg, libre_cfg, imagenes_cfg, programar_cfg))
         # La web captura todo lo que no conoce («/{full_path:path}»): las nuestras van delante.
         rutas = app.router.routes
         rutas[:] = rutas[antes:] + rutas[:antes]

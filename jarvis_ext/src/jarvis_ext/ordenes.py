@@ -1,8 +1,9 @@
-"""Órdenes cortas que no necesitan ningún modelo: «pausa», «baja el volumen», «recuérdame en 10 minutos sacar la pizza»…
+"""Órdenes que no necesitan ningún modelo: «pausa», «baja el volumen», «recuérdame en 10 minutos sacar la pizza», «hazme una web…»
 
 Se hacen al momento, por escrito, por voz y también de noche, con JARVIS en pausa. Solo cuentan frases enteras que no
 pueden querer decir otra cosa: ante la duda, la pregunta sigue su camino y contesta el modelo. Pasan por los mismos permisos
-y la misma auditoría que cuando la herramienta la pide el modelo.
+y la misma auditoría que cuando la herramienta la pide el modelo; programar, sin preguntar antes, porque lo has escrito tú y
+solo prepara un plan.
 """
 
 from __future__ import annotations
@@ -58,6 +59,16 @@ _DIA = re.compile(r"(?:que dia(?: de la semana)? es|a que dia estamos|(?:que|cua
 _LISTA = re.compile(r"(?:(?:que|cuales|cuantos) (?:recordatorios|avisos)(?: tengo| hay)?|(?:dime |lee |ensename )?mis recordatorios)"
                     r"(?: puestos| pendientes)?")
 
+# Hacer algo nuevo. «Hazme un programa de entrenamiento» o «un juego de palabras» no son esto.
+_NUEVO = re.compile(
+    r"(?:(?:haz|crea|programa|desarrolla|construye|monta|disena)(?:me|nos)?|quiero que (?:me |nos )?(?:hagas|crees|programes|desarrolles|disenes))"
+    r" (?:una?|la|mi) (?:\w+ )?(?:(?:pagina|sitio) web|web|landing(?: page)?|tienda (?:online|en linea|virtual)|app|aplicacion(?! de (?:la|una|un) )"
+    r"|videojuego|juego(?! de (?:palabras|mesa|rol|manos))|script(?! (?:de|para) (?:un|una|el|la|mi) (?:video|anuncio|podcast|corto))"
+    r"|programa (?:que|en (?:python|javascript|java|c|rust|go)\b)|bot (?:de|para) (?:discord|telegram|whatsapp|twitch)"
+    r"|extension (?:de|para) (?:chrome|edge|firefox|el navegador))\b.*")
+_EN_PROYECTO = re.compile(r"en (?:el |mi )?proyecto (?:de )?")
+_PREGUNTA = re.compile(r"\W*(?:que|como|cual(?:es)?|cuant[oa]s?|donde|cuando|por que|quien(?:es)?|hay|tiene|funciona|sabes)\b")
+
 
 @dataclass(frozen=True, slots=True)
 class Orden:
@@ -79,10 +90,10 @@ def _util(texto: str) -> tuple[str, str]:
 
 
 def interpretar(texto: str, ahora: dt.datetime | None = None) -> Orden | None:
-    if len(texto) > 300:
-        return None
     original, s = _util(texto)
     llano = " ".join(s.split())
+    if len(texto) > 300:  # lo que se encarga programar puede llevar mucho detalle; lo demás, no
+        return Orden("programar", {"pedido": original.strip()}) if _NUEVO.match(llano[:300]) else None
     for patron, herramienta, args in _FRASES:
         if m := patron.fullmatch(llano):
             n = m.groupdict().get("n")
@@ -93,6 +104,10 @@ def interpretar(texto: str, ahora: dt.datetime | None = None) -> Orden | None:
         return Orden("reloj", {"que": "hora" if "hora" in llano else "dia"})
     if _LISTA.fullmatch(llano):
         return Orden("listar_tareas", {})
+    if _NUEVO.fullmatch(llano):
+        return Orden("programar", {"pedido": original.strip()})
+    if m := _EN_PROYECTO.match(s):
+        return Orden("programar", {"proyecto": original[m.end():], "pedido": ""})
     return _recordatorio(original, s, ahora or dt.datetime.now())
 
 
@@ -143,6 +158,8 @@ def atender(texto: str) -> str | None:
         ahora = dt.datetime.now()
         return (f"{'Es la' if ahora.hour == 1 else 'Son las'} {ahora.hour}:{ahora:%M}." if orden.argumentos["que"] == "hora"
                 else f"Hoy es {tiempo.hoy()}.")
+    if orden.herramienta == "programar":
+        return _programar(**orden.argumentos)
     from openjarvis.core.types import ToolCall
     from openjarvis.tools._stubs import ToolExecutor
 
@@ -159,3 +176,27 @@ def atender(texto: str) -> str | None:
     r = ToolExecutor([Musica(), Volumen(), Recordar(), ListarTareas()]).execute(
         ToolCall(id="orden", name=orden.herramienta, arguments=json.dumps(orden.argumentos)))
     return permisos.sin_marca(str(r.content))
+
+
+def _programar(pedido: str, proyecto: str = "") -> str | None:
+    """Empieza el plan. Nada cambia hasta que lo apruebes en la página «Programar»."""
+    from jarvis_ext.programar import encargos
+
+    taller = encargos.actual()
+    if taller is None:
+        return None
+    nombre = ""
+    if proyecto:  # «en el proyecto mi-web, pon…»: el nombre más largo que haya
+        s = tiempo.sombra(proyecto)
+        nombres = [p["nombre"] for p in taller.proyectos() if re.match(re.escape(tiempo.sombra(p["nombre"])) + r"\b", s)]
+        if not nombres:
+            return None
+        nombre = max(nombres, key=len)
+        pedido = proyecto[len(nombre):].strip(" ,.:;\n\t")
+        if not pedido or "?" in pedido or _PREGUNTA.match(tiempo.sombra(pedido)):
+            return None  # una pregunta sobre el proyecto la contesta el modelo
+    try:
+        e = taller.nuevo(nombre or encargos.nombre_libre(taller, pedido), pedido, crear=not nombre)
+    except encargos.ErrorProgramar as exc:
+        return f"No puedo empezar con eso: {exc}"
+    return (f"Me pongo con el plan de «{e.proyecto}». No cambio nada hasta que lo apruebes: [míralo en Programar](/programar?encargo={e.id}).")

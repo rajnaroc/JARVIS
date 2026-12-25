@@ -93,8 +93,9 @@ def test_el_lanzador_abre_jarvisx_app():
     assert Path(orden[0]).name == "pythonw.exe" and orden[1:] == ["-m", "jarvis_ext.cli", "app"]
 
 
-def test_icono_y_atajo_de_verdad_en_windows():
+def test_icono_y_atajo_de_verdad_en_windows(monkeypatch):
     """Crea el icono, registra un atajo raro, le pide abrir desde fuera como haría otra copia y lo quita."""
+    monkeypatch.setattr(bandeja, "CLASE", "JarvisBandejaDePrueba")  # el usuario puede tener el suyo abierto
     lanzador = Lanzador()
     b = bandeja.Bandeja("Ctrl+Alt+Mayús+F11", ICONO, lanzador, atajo_texto="Ctrl+Alt+Mayús+F10")
     b.abrir = lambda: lanzador.lanzar()  # type: ignore[method-assign] - sin buscar ventanas de verdad

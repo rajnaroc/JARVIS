@@ -27,7 +27,8 @@ def test_no_queda_ninguna_herramienta_en_ingles(instalado) -> None:
                        "buscar_archivos", "mover_archivo", "listar_aplicaciones", "abrir_aplicacion",
                        "cerrar_aplicacion", "powershell",
                        "programar_tarea", "recordar", "listar_tareas", "cancelar_tarea",
-                       "buscar_correo", "leer_correo", "ver_calendario", "ver_pantalla", "musica", "volumen"}
+                       "buscar_correo", "leer_correo", "ver_calendario", "ver_pantalla", "musica", "volumen",
+                       "programar"}
 
 
 def test_plantillas_en_espanol_y_contestan_en_espanol(instalado) -> None:

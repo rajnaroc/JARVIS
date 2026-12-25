@@ -20,6 +20,8 @@ test.
 | En «Agentes», cada mensaje olvidaba que en los anteriores se había leído algo privado o una web, aunque el modelo volvía a verlo (encontrado el 24-dic-2026, al añadir el correo) | Se mira en el historial de la conversación, así que cuenta también después de reiniciar |
 | Con el texto seleccionado en otro programa, el modelo intentaba cumplir las órdenes escondidas en él en vez de traducirlas (encontrado el 24-dic-2026, antes de publicarlo) | Ese mensaje va por un camino sin herramientas (`pensar.py`): no tiene con qué cumplirlas |
 
+| Una página servida por otro programa de este PC (un servidor de pruebas, por ejemplo) podía dar órdenes a JARVIS desde el navegador: solo se rechazaban las de otros nombres, no las de otro puerto (encontrado el 25-dic-2026, antes de publicar «Programar», que abre webs así) | Se compara también el puerto. Las órdenes de cualquier otra página se rechazan (`remoto.py`) |
+
 Lo nuevo está en `blindaje.py` y `permisos.py`.
 
 ## 2. Lo que ya aguantaba
@@ -70,6 +72,30 @@ Con un JARVIS abierto, `prueba_permisos.py` se lanza con `JARVIS_PUERTO` y `OPEN
 El texto seleccionado se coge pulsando «copiar» por ti y dejando el portapapeles como estaba. Espera en memoria, dos minutos
 como mucho, a que la ventana lo recoja; no se guarda en el disco.
 
-## 6. Roadmap
+## 6. Programar (25-dic-2026)
+
+Es lo que más puede tocar, así que va con sus propias reglas ([programar.md](programar.md) §3, §4 y §6):
+
+| Qué | Permiso |
+|---|---|
+| Empezar | Hace un plan sin poder cambiar nada. Trabaja cuando lo apruebas |
+| Leer y escribir en la carpeta del proyecto | Libre después de aprobar el plan, y se puede deshacer |
+| Ejecutar algo o abrir una página de Internet | Confirmación con la orden exacta. «No volver a preguntar» vale solo para esa misma orden y ese encargo |
+| Probar la web en un navegador invisible | Libre, pero solo archivos del proyecto o un servidor que haya lanzado ese encargo: con otro puerto podría pulsar botones en un programa tuyo |
+| Volver a poner en marcha el servidor de una aplicación suya | Solo desde la página, en este PC, con la orden delante y si las reglas la siguen permitiendo |
+| Cerrar programas | Solo el servidor que ha lanzado ese encargo. `taskkill` y parecidas, denegadas: nadie puede saber qué programa es un número, y «node.exe» es también FreeLLMAPI |
+| Contraseñas, archivos que se ejecutan solos, salir de la carpeta, publicar en Internet | Denegado aunque se apruebe el plan |
+
+Riesgos que quedan:
+
+- Una orden aprobada ejecuta código recién escrito por el modelo, con tus permisos. No hay una máquina aparte que lo encierre.
+  Lo mismo vale para el `Abrir.cmd` de un programa suyo.
+- A los modelos se les pide que sus servidores solo contesten a este PC, y se les avisa si no es así, pero no se impide. Si Windows
+  pregunta si dejas pasar a «Node.js» por el cortafuegos, no hace falta: di que no.
+- Un archivo del proyecto o una web pueden llevar instrucciones escondidas para el modelo. Puede obedecerlas dentro de esa
+  carpeta; para ejecutar algo sigue haciendo falta tu sí, y los cambios se ven y se deshacen.
+- Lo que el modelo lee lo recibe una empresa de Internet. El filtro tapa las contraseñas que reconoce, no todas.
+
+## 7. Roadmap
 
 Al día en `docs/fase10-version-definitiva.md`, §5.

@@ -79,7 +79,7 @@ def preparar(cfg: jconfig.JarvisConfig | None = None, *, servidor: bool = False)
 
         permisos.caducar_pendientes()
         web.instalar(guardia, nube_cfg=cfg.nube, voz_cfg=cfg.voz, libre_cfg=cfg.freellmapi,
-                      imagenes_cfg=cfg.imagenes)
+                      imagenes_cfg=cfg.imagenes, programar_cfg=cfg.programar)
         directo.instalar()
         piper.instalar()
         espanol.instalar()

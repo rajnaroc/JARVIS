@@ -41,7 +41,7 @@ def casa(tmp_path, monkeypatch) -> Path:
     (datos / copias.CHATS / "000003.log").write_bytes(b"conversaciones")
     (datos / copias.CHATS / "LOCK").write_bytes(b"")
     (datos / "SOUL.md").write_text("Soy JARVIS", encoding="utf8")
-    for db in ("memory.db", "agents.db", "recordatorios.db", "dispositivos.db", "push.db", "approvals.db"):
+    for db in ("memory.db", "agents.db", "recordatorios.db", "dispositivos.db", "push.db", "approvals.db", "programar.db"):
         escribir(datos / db, "bueno")
     return datos
 
@@ -52,6 +52,7 @@ def test_copia_y_restaura(casa, tmp_path) -> None:
     escribir(casa / "memory.db", "malo")
     escribir(casa / "dispositivos.db", "actual")
     escribir(casa / "push.db", "actual")
+    escribir(casa / "programar.db", "actual")
     escribir(casa / "nueva.db", "sobra")
     (casa / copias.CHATS / "000003.log").write_bytes(b"otra cosa")
     (casa / copias.CHATS / "000009.ldb").write_bytes(b"resto")
@@ -59,6 +60,7 @@ def test_copia_y_restaura(casa, tmp_path) -> None:
     assert leer(casa / "memory.db") == "bueno"
     # Una copia no devuelve el acceso a un móvil revocado, ni los avisos a uno que los había apagado.
     assert leer(casa / "dispositivos.db") == leer(casa / "push.db") == "actual"
+    assert leer(casa / "programar.db") == "actual"  # va con lo que OpenCode guarda aparte
     assert (casa / copias.CHATS / "000003.log").read_bytes() == b"conversaciones"
     assert not (casa / copias.CHATS / "000009.ldb").exists() and not (casa / "nueva.db").exists()
     copias.restaurar(previa, destino, destino=casa)  # y se puede deshacer
@@ -75,7 +77,7 @@ def test_lleva_el_codigo_y_no_los_accesos(casa, tmp_path) -> None:
     copia = copias.crear(tmp_path / "copias", origen=casa)
     dentro = copias.comprobar(copia)
     assert "config/jarvis.toml" in dentro and "jarvis.bundle" in dentro
-    assert not [x for x in dentro if "dispositivos" in x or "push" in x or "approvals" in x or x.endswith("LOCK")]
+    assert not [x for x in dentro if "dispositivos" in x or "push" in x or "approvals" in x or "programar" in x or x.endswith("LOCK")]
     assert any("recordatorios.db" in x for x in dentro)
     with zipfile.ZipFile(copia) as z:
         z.extract("jarvis.bundle", tmp_path)

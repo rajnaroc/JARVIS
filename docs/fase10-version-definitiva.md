@@ -53,6 +53,7 @@ Las 10 fases están hechas. Después se han añadido:
 | 20-dic | Icono junto al reloj y Ctrl+Alt+J | `guia-de-uso.md` |
 | 24-dic | Correo y calendario de Google, solo lectura | `google.md` |
 | 25-dic | Fotos y pantalla; recordatorios a su hora, también en el móvil; «Jarvis» con la ventana cerrada; Ctrl+Alt+K; música y volumen; aspecto nuevo | `imagenes.md`, `fase7-automatizacion.md` §8, `fase6-voz.md` §10, `guia-de-uso.md`, `aspecto.md` |
+| 25-dic | «Programar»: hacer y cambiar webs, aplicaciones y programas con modelos gratis | `programar.md` |
 
 Pendiente de probar con una persona: la voz con un micrófono de verdad, los avisos en un móvil (falta activar HTTPS en
 Tailscale) y los dos atajos con el teclado.
