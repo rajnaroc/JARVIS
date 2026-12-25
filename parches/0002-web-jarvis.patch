@@ -3841,10 +3841,10 @@ index 0000000..2f69534
 +}
 diff --git a/frontend/src/components/Jarvis/Nucleo.tsx b/frontend/src/components/Jarvis/Nucleo.tsx
 new file mode 100644
-index 0000000..be3c882
+index 0000000..5b31db7
 --- /dev/null
 +++ b/frontend/src/components/Jarvis/Nucleo.tsx
-@@ -0,0 +1,420 @@
+@@ -0,0 +1,423 @@
 +// El núcleo: anillos cian alrededor de una esfera holográfica dorada. Se mueve según lo que hace JARVIS (lib/nucleo.ts).
 +//
 +// Comparte la gráfica con el modelo, así que gasta poco: los anillos se dibujan una vez y luego solo se giran, va a
@@ -4103,13 +4103,16 @@ index 0000000..be3c882
 +  g.shadowColor = tinta(e.color, 0.8);
 +  g.shadowBlur = claro ? 0 : u * 0.04;
 +  g.fillStyle = claro ? '#0b3a4a' : `rgba(222,248,255,${0.6 + 0.4 * e.esfera})`;
++  // Centrado por lo que se ve de las letras, no por el hueco que deja cada una
++  const m = g.measureText('J.A.R.V.I.S');
++  const x = (m.actualBoundingBoxLeft - m.actualBoundingBoxRight) / 2;
 +  // Las letras van cortadas por una línea, como en la película
 +  for (const [y, alto, dx] of [[-0.1, 0.108, 0], [0.014, 0.1, u * 0.005]]) {
 +    g.save();
 +    g.beginPath();
 +    g.rect(-u * 0.4, u * y, u * 0.8, u * alto);
 +    g.clip();
-+    g.fillText('J.A.R.V.I.S', dx + u * 0.006, 0);
++    g.fillText('J.A.R.V.I.S', x + dx, 0);
 +    g.restore();
 +  }
 +  g.shadowBlur = 0;
@@ -4263,7 +4266,7 @@ index 0000000..be3c882
 +
 +  useEffect(() => despertar.current(), [modo]);
 +
-+  return <canvas ref={ref} aria-hidden="true" data-modo={modo} className="block w-full aspect-square" />;
++  return <canvas ref={ref} aria-hidden="true" data-modo={modo} />;
 +}
 diff --git a/frontend/src/components/Jarvis/Pagina.tsx b/frontend/src/components/Jarvis/Pagina.tsx
 new file mode 100644
@@ -4998,7 +5001,7 @@ index 6e16e25..46b15cd 100644
            reject(err);
          }
 diff --git a/frontend/src/index.css b/frontend/src/index.css
-index 16c8b54..aec9b26 100644
+index 16c8b54..ff7b62c 100644
 --- a/frontend/src/index.css
 +++ b/frontend/src/index.css
 @@ -4,50 +4,51 @@
@@ -5404,7 +5407,7 @@ index 16c8b54..aec9b26 100644
    /* Live heartbeat dot — use next to hud-label for alive indicator */
    .hud-heartbeat {
      display: inline-block;
-@@ -591,11 +568,359 @@
+@@ -591,11 +568,361 @@
      opacity: 0.35;
    }
  
@@ -5428,10 +5431,12 @@ index 16c8b54..aec9b26 100644
 +    background: radial-gradient(closest-side, color-mix(in srgb, var(--color-accent) 13%, transparent), transparent);
 +  }
 +
++  /* Sin clases de tamaño en el canvas: las de Tailwind ganan a esta regla y lo descentran del reloj */
 +  .nucleo > canvas {
 +    position: absolute;
 +    inset: 4%;
 +    width: 92%;
++    height: 92%;
 +  }
 +
 +  .nucleo[data-fondo='true'] {
@@ -5765,7 +5770,7 @@ index 16c8b54..aec9b26 100644
      .hud-scan-beam::before,
      .hud-heartbeat,
      .hud-caret,
-@@ -754,3 +1079,21 @@
+@@ -754,3 +1081,21 @@
    background: var(--color-accent);
    text-decoration: none;
  }
