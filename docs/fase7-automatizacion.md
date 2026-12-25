@@ -4,13 +4,13 @@ Hecha el 13-dic-2026. JARVIS hace tareas solo, a una hora o cada cierto tiempo, 
 
 ## 1. Cómo se usa
 
-- **Desde el chat o la voz**: «dentro de 10 minutos recuérdame…», «cada mañana a las 8 mira si queda disco». Pide
-  permiso enseñando el nombre, la hora y lo que hará.
+- **Desde el chat o la voz**: «cada mañana a las 8 mira si queda disco». Pide permiso enseñando el nombre, la hora y lo que
+  hará. Para avisarte de algo sin que JARVIS tenga que hacer nada están los recordatorios (apartado 8).
 - **Desde la web**, en Agentes: crear, lanzar, pausar, **parar** y ver la próxima fecha y las últimas ejecuciones.
 - Al acabar o fallar una tarea programada sale un **aviso de Windows** con el resultado.
 
-Solo trabajan con JARVIS abierto (la aplicación o `jarvisx serve`); la aplicación para el servidor al cerrarse. Arrancar
-con Windows se decide en la fase 10.
+Solo trabajan con JARVIS en marcha. Desde el 24-dic-2026, al cerrar la ventana el servidor sigue mientras quede alguna tarea
+o recordatorio esperando su hora, y lo dice con un aviso. Para pararlo: «Cerrar JARVIS del todo», en el menú del icono.
 
 ## 2. Qué trae OpenJarvis y qué faltaba
 
@@ -74,3 +74,34 @@ ejecutor reales de OpenJarvis, pero con fallos provocados, no con el modelo.
 ## 7. Roadmap
 
 Al día en `docs/fase10-version-definitiva.md`, §5.
+
+## 8. Recordatorios y órdenes al momento (24-dic-2026)
+
+Un recordatorio era una tarea más: la hacía el modelo. Llegaba tarde y, de noche, con JARVIS en pausa, no llegaba. Ahora es un
+texto y una hora, sin modelo.
+
+| | |
+|---|---|
+| Entenderlo | `ordenes.py` y `tiempo.py`: «en 20 minutos», «mañana a las 10», «todos los lunes a las 9», «cada 2 horas». Si la frase deja dudas, la entiende el modelo y usa la herramienta `recordar` |
+| Avisar | `recordatorios.py`: un hilo que mira cada segundo. En Windows, un aviso que se queda en pantalla, con «Hecho» y «Posponer»; y en los móviles que lo hayan pedido |
+| JARVIS cerrado a esa hora | Sale al abrirlo y dice de cuándo era. Los que se repiten no repasan todos los perdidos |
+| Límites | 50 a la vez, 200 letras, y 5 minutos como mínimo entre repeticiones |
+
+Se guardan en `~/.openjarvis/recordatorios.db` y van en las copias de seguridad. Se ven en `GET /v1/jarvis/tareas` y se quitan con
+`DELETE /v1/jarvis/recordatorios/{id}`.
+
+**Órdenes al momento.** Las frases cortas de música, volumen, recordatorios, la hora y el día no esperan a ningún modelo. Pasan
+por los mismos permisos y quedan en la misma auditoría. Solo valen frases enteras que no puedan querer decir otra cosa:
+«¿cómo pauso un vídeo?» la contesta el modelo. La música va por los controles de Windows (`multimedia.py`), así que dice si de
+verdad se ha hecho.
+
+**Avisos en el móvil** (`push.py`). Es Web Push, la única forma de despertar a un móvil: cada aviso sale del PC cifrado para ese
+navegador y lo reparte su fabricante, que ve que llega algo, no lo que dice. Se pide desde cada móvil vinculado, hace falta
+HTTPS (`docs/fase8-remoto.md` §5) y a uno revocado no se le manda nada.
+
+| Prueba | Resultado |
+|---|---|
+| `scripts/prueba_ordenes.py`: servidor y modelo reales, con reproductor y altavoz de mentira | Bien: elige la herramienta y calcula el día |
+| `scripts/prueba_push.py`: un aviso real, por Google, a un Chrome vacío | 12 de 12. El primero en un navegador nuevo puede tardar ~27 s |
+| Un recordatorio en Windows, con el mismo código | Sale con su texto y los botones «Posponer» y «Hecho» |
+| En un móvil de verdad | Sin probar: falta activar HTTPS |

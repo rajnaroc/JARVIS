@@ -14,7 +14,7 @@ from openjarvis.security.audit import AuditLogger
 from openjarvis.server import app as modulo_app
 
 from jarvis_ext import config as jconfig, remoto
-from jarvis_ext import pausa, permisos, web
+from jarvis_ext import automatizacion, pausa, permisos, recordatorios, web
 
 
 @pytest.fixture
@@ -74,6 +74,26 @@ def test_olvidar_un_recuerdo(cliente, almacen):
     assert [f.text for f in almacen.list()] == ["uno", "tres"]
     assert cliente.delete(f"/v1/jarvis/recuerdos/{lista[1]['id']}").status_code == 404
     assert almacen.count() == 2
+
+
+def test_ordenes_y_recordatorios(cliente, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(automatizacion.Planificador, "registro", automatizacion.Registro(tmp_path / "t.db"), raising=False)
+    assert cliente.get("/v1/jarvis/tareas").json()["recordatorios"] == []
+    assert cliente.delete("/v1/jarvis/recordatorios/x").status_code == 404  # aún no hay dónde guardarlos
+    r = recordatorios.Recordatorios(tmp_path / "r.db", lambda *_: True)
+    monkeypatch.setattr(recordatorios, "_activos", r)
+    try:
+        def orden(texto: str):
+            return cliente.post("/v1/jarvis/orden", json={"texto": texto}).json()["respuesta"]
+
+        assert "Sacar la pizza" in orden("Recuérdame en 10 minutos sacar la pizza")
+        assert orden("¿Quién pintó Las Meninas?") is None  # eso lo contesta el modelo
+        uno, = cliente.get("/v1/jarvis/tareas").json()["recordatorios"]
+        assert uno["tipo"] == "una_vez" and "pizza" in uno["que"]
+        assert cliente.delete(f"/v1/jarvis/recordatorios/{uno['id']}").json() == {"borrado": uno["id"]}
+        assert cliente.delete(f"/v1/jarvis/recordatorios/{uno['id']}").status_code == 404
+    finally:
+        r.cerrar()
 
 
 def test_auditoria(tmp_path: Path):

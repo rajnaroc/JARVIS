@@ -1,7 +1,8 @@
 """JARVIS como aplicación de escritorio: `jarvisx app`.
 
-Abre la web de JARVIS en una ventana propia de Edge, sin pestañas ni barra de direcciones. Si el servidor
-no está en marcha lo arranca, y lo para al cerrar la ventana. Si ya lo estaba, lo deja como estaba.
+Abre la web de JARVIS en una ventana propia de Edge, sin pestañas ni barra de direcciones. Si el servidor no está en marcha
+lo arranca, y lo para al cerrar la ventana, salvo que haga falta: porque hay recordatorios o tareas esperando su hora, o
+porque «Jarvis» está escuchando. Entonces lo para cuando ya no quede nada de eso. Si ya estaba en marcha, lo deja como estaba.
 
 No se usa la aplicación Tauri de OpenJarvis porque arranca `jarvis serve`, que no pasa por los permisos,
 la pausa ni las herramientas de JARVIS.
@@ -9,6 +10,7 @@ la pausa ni las herramientas de JARVIS.
 
 from __future__ import annotations
 
+import ctypes
 import json
 import os
 import subprocess
@@ -20,6 +22,7 @@ from pathlib import Path
 
 URL = "http://localhost:8000"
 ESPERA_S = 120.0
+MUTEX_VOZ = "Local\\JARVIS-voz"  # lo tiene quien esté escuchando «Jarvis» (voz.py)
 _SIN_CONSOLA = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 
@@ -109,6 +112,44 @@ def esperar_cierre(perfil: Path, margen_s: float = 4.0) -> None:
         time.sleep(0.5)
 
 
+def pendientes(url: str = URL, espera_s: float = 10) -> int | None:
+    """Cuántos recordatorios y tareas esperan su hora. None si el servidor no contesta."""
+    try:
+        with urllib.request.urlopen(f"{url}/v1/jarvis/tareas", timeout=espera_s) as r:
+            d = json.load(r)
+    except (OSError, ValueError):
+        return None
+    return len(d.get("recordatorios") or []) + sum(1 for t in d.get("tareas") or [] if t.get("proxima"))
+
+
+def voz_en_marcha() -> bool:
+    k = ctypes.WinDLL("kernel32")
+    k.OpenMutexW.restype = ctypes.c_void_p
+    k.CloseHandle.argtypes = [ctypes.c_void_p]
+    h = k.OpenMutexW(0x00100000, False, MUTEX_VOZ)  # SYNCHRONIZE
+    if h:
+        k.CloseHandle(h)
+    return bool(h)
+
+
+def cuidar(servidor: subprocess.Popen[bytes], perfil: Path, cada_s: float = 5.0) -> None:
+    """Vuelve cuando ya nadie necesita el servidor."""
+    from jarvis_ext import avisos
+
+    avisado, sin_contestar = False, 0
+    while servidor.poll() is None:
+        esperar_cierre(perfil)
+        esperan = pendientes()
+        sin_contestar = sin_contestar + 1 if esperan is None else 0
+        if not (esperan or voz_en_marcha() or 0 < sin_contestar < 6):
+            return
+        if esperan and not avisado:
+            avisado = True
+            que = "1 aviso pendiente" if esperan == 1 else f"{esperan} avisos pendientes"
+            avisos.en_segundo_plano("sigo en marcha", f"Tienes {que}. Para cerrarme del todo, clic derecho en mi icono.")
+        time.sleep(cada_s)
+
+
 def abrir() -> None:
     from jarvis_ext import config, copias, freellmapi
 
@@ -129,7 +170,7 @@ def abrir() -> None:
         perfil = carpeta() / "ventana"
         subprocess.run(orden_ventana(edge, perfil), check=False)
         if servidor is not None:
-            esperar_cierre(perfil)
+            cuidar(servidor, perfil)
     finally:
         if servidor is not None:
             parar(servidor)

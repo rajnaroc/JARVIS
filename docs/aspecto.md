@@ -1,6 +1,25 @@
 # Aspecto de la web y respuestas sinceras
 
-Hecho el 13-dic-2026, después de la fase 10.
+Hecho el 13-dic-2026, después de la fase 10. Rediseñado el 25-dic-2026.
+
+## El inicio
+
+Todo lo llamativo está en un solo sitio, el núcleo, que es además un reloj de 12 horas. La aguja blanca marca la hora y cada
+señal ámbar, un recordatorio de las próximas 12 horas; al pasar el ratón dice cuál es. El arco ámbar va de ahora al
+siguiente. Debajo, el saludo, el día y tus próximos recordatorios. Si no hay ninguno, cuatro cosas que puedes pedirle.
+
+Alrededor, todo está callado: sin rejillas, brillos ni recuadros, y con dos colores que significan algo.
+
+- **Cian:** JARVIS y lo que se puede pulsar.
+- **Ámbar:** lo que te espera a ti (un permiso, un recordatorio) o lo que sale del PC (la nube).
+
+Mientras trabaja, cada paso es una línea en palabras («Ha buscado archivos: factura»), que se abre para ver los datos. En
+Actividad está todo lo que ha hecho, por días, con lo que le dejaste y lo que no. El modelo, los segundos y los tókenes de
+cada respuesta están en su botón «Detalles».
+
+Los títulos van en Bahnschrift, la letra de las señales de tráfico, y el texto en Segoe UI: las dos vienen con Windows y no se
+descarga nada (en el móvil, las del sistema). Hay tema claro y oscuro. En los dos, cada color de texto tiene un contraste de
+4,5 o más con cualquiera de los fondos.
 
 ## El núcleo
 
@@ -18,7 +37,8 @@ detrás de la conversación, muy tenue. Cada estado es real:
 | En pausa (FrankyCoach) | Gris y quieto |
 | Sin conexión | Rojo |
 
-Código: `components/Jarvis/Nucleo.tsx` (dibujo) y `lib/nucleo.ts` (estado y volumen), dentro de `parches/0002`.
+Código, dentro de `parches/0002`: `components/Jarvis/Nucleo.tsx` (dibujo), `lib/nucleo.ts` (estado y volumen),
+`Jarvis/Reloj.tsx`, `Chat/Inicio.tsx`, `lib/pasos.ts` (cada herramienta, en palabras) y los colores, al principio de `index.css`.
 
 **Coste.** 28 fotogramas por segundo, 0,4 ms cada uno, y ~5 % de la gráfica. El modelo escribe igual: 35–36 tokens/s sin
 él y 35–37 con él. En pausa no dibuja nada. Con la ventana en segundo plano baja a 15; oculta, se para.

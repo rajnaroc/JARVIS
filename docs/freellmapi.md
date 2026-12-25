@@ -45,12 +45,12 @@ llamado `jarvis` solo con modelos de esas empresas, sin la opción de incluir mo
 **Al hablarle** (desde el 20-dic-2026, decidido por el usuario): aunque esté elegido el modelo local, cada frase va a
 `gpt-oss-120b` y, si se le ha acabado el cupo, a `gpt-oss-20b` (los dos los sirve Groq). Son modelos que piensan antes
 de contestar. Si ninguno contesta o FreeLLMAPI está cerrado, contesta el local, y eso solo añade unos 2 s. El botón
-«Hablar con JARVIS» lo dice al pasar el ratón. Si eliges a mano un modelo de la nube, la voz usa ese. Para que la voz siga
+«Hablar» lo dice al pasar el ratón. Si eliges a mano un modelo de la nube, la voz usa ese. Para que la voz siga
 en el PC: `voz = []`.
 
 **Con el botón «Pensar»** del chat escrito (desde el 20-dic-2026): lo mismo para lo que escribes. Contestan esos mismos
-modelos y, si no pueden, el modelo local pensando a fondo (`docs/fase6-voz.md` §9). Mientras está activado, debajo de los
-botones aparece un aviso de que lo que escribes sale del PC. A la nube solo le llega el mensaje nuevo y lo que ya le
+modelos y, si no pueden, el modelo local pensando a fondo (`docs/fase6-voz.md` §9). Mientras está activado, encima de la
+caja aparece en ámbar un aviso de que lo que escribes sale del PC. A la nube solo le llega el mensaje nuevo y lo que ya le
 preguntaste a ella, nunca lo que contestó el modelo local.
 
 ## 3. Ajustes y código

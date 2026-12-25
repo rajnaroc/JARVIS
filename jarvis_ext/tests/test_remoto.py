@@ -253,6 +253,19 @@ def test_activar_y_desactivar_respeta_lo_demas(monkeypatch, https, direccion) ->
     assert not any("funnel" in a for o in ordenes for a in o)
 
 
+def test_pasa_de_http_a_https_cuando_se_puede(monkeypatch, tmp_path) -> None:
+    estado, _ = falso(monkeypatch, False)
+    disp = remoto.Dispositivos(tmp_path / "x.db")
+    assert "admin/dns" in remoto._consola("activar", [], disp) and "admin/dns" in remoto._consola("estado", [], disp)
+    otro, _ = falso(monkeypatch, True)
+    otro["Web"].update(estado["Web"])
+    sale = remoto._consola("activar", [], disp)
+    assert "https://pc.red.ts.net" in sale and "ha cambiado" in sale and "admin/dns" not in sale
+    assert sorted(otro["Web"]) == ["pc.red.ts.net:443", "pc.red.ts.net:9000"]
+    assert "ha cambiado" not in remoto._consola("activar", [], disp)
+    disp.cerrar()
+
+
 def test_con_funnel_se_niega(monkeypatch) -> None:
     estado, _ = falso(monkeypatch, True)
     estado["AllowFunnel"] = {"pc.red.ts.net:443": True}

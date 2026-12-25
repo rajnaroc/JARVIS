@@ -109,10 +109,11 @@ async def probar(p: Pagina) -> int:
     resultado("contesta en voz alta", t is not None and ("144" in texto or "cuarenta y cuatro" in texto.lower()), f"{t and round(t, 1)} s  {texto}")
     resultado("se queda escuchando", await p.esperar("v.fase === 'Te escucho' && v.modo === 'escuchando'", 40) is not None)
 
-    await p.js("__decir('¿Y si le sumas seis?')")
+    await p.js("__decir('¿Y si le sumas diez?')")  # «sumas seis» lo dice Piper tan pegado que se oye «sumas es»
     t = await p.esperar("v.modo === 'hablando'", 90)
-    texto = (await p.js("__ver().mensajes"))[-1]
-    resultado("sigue sin repetir el nombre", t is not None and ("150" in texto or "ciento cincuenta" in texto.lower()), f"{t and round(t, 1)} s  {texto}")
+    texto = " | ".join((await p.js("__ver().mensajes"))[-2:])
+    resultado("sigue sin repetir el nombre", t is not None and ("154" in texto or "ciento cincuenta y cuatro" in texto.lower()),
+              f"{t and round(t, 1)} s  {texto}")
     await p.esperar("v.fase === 'Te escucho'", 40)
 
     await p.js("__decir('Cuéntame la historia de Roma en ocho frases largas.')")
@@ -129,7 +130,7 @@ async def probar(p: Pagina) -> int:
     resultado("se despide", await p.esperar("v.fase.startsWith('Di «Jarvis»')", 40) is not None)
     await p.js("__boton().click()")
     cerrado = await p.js("__mic.stream.getTracks().every((t) => t.readyState === 'ended')")
-    resultado("apagar cierra el micrófono", cerrado and await p.js("__ver().fase") == "Hablar con JARVIS")
+    resultado("apagar cierra el micrófono", cerrado and await p.js("__ver().fase") == "Hablar")
     print(f"{sum(bien)} de {len(bien)}")
     return 0 if all(bien) else 1
 

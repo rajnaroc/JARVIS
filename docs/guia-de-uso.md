@@ -3,8 +3,9 @@
 ## Abrirlo
 
 Doble clic en **JARVIS**, en el escritorio. La primera respuesta tarda unos 25 s, mientras carga el modelo; las
-siguientes, unos 6–9 s. Al cerrar la ventana se para el servidor, pero el icono sigue junto al reloj para volver a
-abrirlo con un clic o con Ctrl+Alt+J.
+siguientes, unos 6–9 s. Al cerrar la ventana, el icono sigue junto al reloj para volver a abrirlo con un clic o con
+Ctrl+Alt+J. El servidor se para, salvo que haya recordatorios o tareas esperando su hora: entonces sigue en marcha, y te lo
+dice con un aviso de Windows.
 
 ### Icono junto al reloj y Ctrl+Alt+J
 
@@ -12,13 +13,27 @@ El acceso del escritorio (o `jarvisx bandeja`) pone el icono de JARVIS junto al 
 
 - **Ctrl+Alt+J**, desde cualquier programa: abre JARVIS o, si ya está abierto, lo trae al frente.
 - **Clic** en el icono: lo mismo.
-- **Clic derecho**: si el servidor está en marcha o en pausa, y «Quitar el icono». Quitarlo no cierra JARVIS.
+- **Clic derecho**: si el servidor está en marcha o en pausa y cuántos avisos esperan, «Escuchar «Jarvis» con la ventana
+  cerrada» ([más abajo](#hablar-con-él)), «Quitar el icono» y «Cerrar JARVIS del todo». Quitar el icono no cierra JARVIS;
+  cerrarlo del todo, sí, y entonces no hay recordatorios hasta que lo abras.
 
-Si otro programa ya usa Ctrl+Alt+J, el icono lo avisa con un globo. El atajo se cambia en `config/jarvis.toml`, sección
-`[bandeja]`. Admite Ctrl, Alt, Mayús o Win (con Ctrl o Alt al menos) más una letra, un número o F1–F12, y vacío lo quita.
+Si otro programa ya usa Ctrl+Alt+J, el icono lo avisa con un globo. Los atajos se cambian en `config/jarvis.toml`, sección
+`[bandeja]`. Admiten Ctrl, Alt, Mayús o Win (con Ctrl o Alt al menos) más una letra, un número o F1–F12, y vacío los quita.
 Con `--sin-ventana` solo pone el icono. Una segunda copia no pone otro icono: abre la ventana de la primera.
 
-De 23:00 a 07:00, mientras entrena FrankyCoach, JARVIS está en pausa y lo dice. No responde hasta que acabe.
+### Ctrl+Alt+K: preguntar por un texto
+
+Selecciona un texto en cualquier programa y pulsa **Ctrl+Alt+K**. JARVIS se abre con él y eliges: Explicar, Traducir,
+Corregir, Resumir, o le preguntas otra cosa. Lo que tuvieras copiado se queda como estaba. Lo contesta el modelo de tu PC,
+sin herramientas: si el texto lleva órdenes escondidas, no puede cumplirlas. Solo sale del PC si has elegido tú un modelo de
+la nube.
+
+«Corregir» acierta con las tildes, la puntuación y las faltas corrientes; con palabras muy mal escritas se equivoca a veces.
+
+### De noche
+
+De 23:00 a 07:00, mientras entrena FrankyCoach, el modelo local y la voz están en pausa, y JARVIS lo dice. Los recordatorios
+salen igual, y por escrito puedes pedirle la música, el volumen, la hora o un recordatorio.
 
 ## Qué puedes pedirle
 
@@ -28,11 +43,26 @@ De 23:00 a 07:00, mientras entrena FrankyCoach, JARVIS está en pausa y lo dice.
 | «Busca el PDF de la factura en Descargas y resúmelo» | No |
 | «Busca en Internet…» | No, salvo que antes haya leído algo tuyo |
 | «¿Qué tengo mañana?», «¿tengo correos nuevos?» ([conectarlo antes](google.md)) | No |
+| «¿Qué error me sale en la pantalla?» ([fotos y pantalla](imagenes.md)) | Sí, cada vez |
+| «Recuérdame en 20 minutos sacar la pizza», «recuérdame todos los días a las 22 la pastilla» | No |
+| «Pausa la música», «siguiente canción», «¿qué está sonando?», «pon el volumen al 30» | No |
 | «Abre Spotify» | No. Con otras aplicaciones, sí |
 | «Crea un archivo con esta lista», «mueve esto a Documentos» | Sí |
 | «Ejecuta esta orden» | Sí |
 | «Cada lunes a las 9 resúmeme las noticias de…» | Sí, al crearla |
 | «Recuerda que…», «¿qué recuerdas de mí?» | No |
+
+Los recordatorios, la música, el volumen, la hora y el día se hacen al momento, sin modelo. Si lo dices de una forma rara, lo
+entiende el modelo y tarda algo más.
+
+**La música** es lo que ya esté sonando o en pausa en Spotify, el navegador u otro reproductor. Poner una canción concreta
+no puede.
+
+## Recordatorios
+
+Salen a su hora en Windows y se quedan en la pantalla hasta que pulsas «Hecho» o «Posponer». Confirma siempre la fecha
+entera que te contesta: «a las 6» es la primera que llegue. Los ves en la pantalla de inicio y en Actividad, y se quitan con
+la X. Si JARVIS estaba cerrado a la hora, salen al abrirlo y dicen de cuándo eran.
 
 ## Cuando pide permiso
 
@@ -42,15 +72,14 @@ apagar el antivirus o abrirse a Internet.
 
 ## Hablar con él
 
-En la web, el botón del micrófono dicta y el del altavoz lee la respuesta. Para una conversación de viva voz, con
-JARVIS abierto:
+- **En la ventana:** el botón «Hablar». Empieza la frase por «Jarvis» y puedes cortarlo hablando encima.
+- **Con la ventana cerrada:** clic derecho en el icono, «Escuchar «Jarvis» con la ventana cerrada». Viene apagado, porque el
+  micrófono queda siempre abierto; el icono lo indica al pasar el ratón. Lo que no va con JARVIS se descarta en el PC sin
+  guardarlo. Mientras habla no lo puedes cortar. Lo que pida permiso abre la ventana: por voz no se aprueba nada.
+- **Dictar y leer:** el micrófono de la caja de escribir dicta, y el altavoz de cada respuesta la lee.
 
-```powershell
-C:\Users\Usuario\Desktop\Proyectos\JARVIS\OpenJarvis\.venv\Scripts\jarvisx.exe voz
-```
-
-Empieza la frase por «Jarvis». Puedes cortarlo hablando encima; con altavoces en vez de cascos, pon
-`interrumpir = false` en `config\jarvis.toml`.
+Para que escuche desde que se pone el icono, `escuchar = true` en `[bandeja]` de `config\jarvis.toml`. Al hablarle contesta un
+modelo de la nube, al que llega lo que dices como texto; para que todo quede en el PC, [freellmapi.md](freellmapi.md) §2.
 
 ## Desde el móvil
 
@@ -58,6 +87,17 @@ Con Tailscale encendido en el móvil y JARVIS en marcha en el PC, abre su direcc
 móvil o quitar uno: Ajustes, «Dispositivos vinculados». Las conversaciones de cada aparato se guardan en ese aparato.
 
 Para que funcione sin la ventana abierta, haz que arranque con Windows (`jarvisx inicio activar`).
+
+**Recordatorios en el móvil y hablarle desde él.** Hace falta activar una vez HTTPS en Tailscale:
+
+1. En https://login.tailscale.com/admin/dns, «Enable HTTPS». El nombre de este PC sale entonces en un registro público de
+   certificados; lo que haces con JARVIS, no.
+2. En el PC: `jarvisx movil activar`. La dirección pasa a empezar por `https`.
+3. En el móvil, abre la dirección nueva y, en Ajustes, pulsa «Avisarme aquí». En iPhone, añade antes JARVIS a la pantalla de
+   inicio y ábrelo desde ahí.
+
+Los avisos llegan aunque JARVIS esté cerrado en el móvil, si el PC está encendido y en marcha. Los reparte Google, Apple o
+Mozilla, según el navegador: ven que llega un aviso y a qué hora, no lo que dice.
 
 ## Si se equivoca
 

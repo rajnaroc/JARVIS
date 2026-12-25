@@ -3,31 +3,37 @@
 Pone el icono de JARVIS en la bandeja de Windows y registra un atajo de teclado global (Ctrl+Alt+J si no se dice otro
 en `[bandeja] atajo` de jarvis.toml). Pulsar el atajo o hacer clic en el icono trae al frente la ventana de JARVIS o,
 si está cerrada, la abre con `jarvisx app`, que arranca el servidor si hace falta. Con clic derecho sale un menú con
-el estado y «Quitar el icono».
+el estado, «Escuchar «Jarvis»» (el micrófono, apagado de fábrica: fondo.py), «Quitar el icono» y «Cerrar JARVIS del todo».
 
-Solo abre y enseña la ventana: no ejecuta nada más, no tiene permisos propios y no escucha el micrófono. Una sola copia:
-si ya hay una, la nueva le pide que abra la ventana y se cierra. Hecho con las funciones de Windows (ctypes), sin
-instalar nada.
+Un segundo atajo (Ctrl+Alt+K) coge el texto seleccionado en el programa que tengas delante y abre JARVIS con él, sin mandar
+nada a ningún modelo hasta que elijas qué hacer. Una sola copia: si ya hay una, la nueva le pide que abra la ventana y se
+cierra. Hecho con las funciones de Windows (ctypes), sin instalar nada.
 """
 
 from __future__ import annotations
 
+import contextlib
 import ctypes
 import json
 import logging
 import subprocess
 import sys
+import threading
+import time
 import urllib.request
 from ctypes import wintypes
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable
+from typing import Callable, Iterator
+
+from jarvis_ext import portapapeles
 
 log = logging.getLogger(__name__)
 
 CLASE = "JarvisBandeja"
 MUTEX = "Local\\JARVIS-bandeja"
 TITULO = "JARVIS"
+VENTANA_S = 10.0  # lo que puede tardar en verse la ventana con el servidor ya en marcha
 
 # ── Atajo ────────────────────────────────────────────────────────────────────
 
@@ -78,13 +84,20 @@ class Lanzador:
     orden: list[str] = field(default_factory=lambda: [str(Path(sys.executable).with_name("pythonw.exe")), "-m",
                                                       "jarvis_ext.cli", "app"])
     proceso: subprocess.Popen[bytes] | None = None
+    desde: float = 0.0
 
     def arrancando(self) -> bool:
-        return self.proceso is not None and self.proceso.poll() is None
+        """`jarvisx app` puede seguir ahí con la ventana cerrada, cuidando del servidor: eso ya no es arrancar."""
+        from jarvis_ext import app
+
+        if self.proceso is None or self.proceso.poll() is not None:
+            return False
+        return time.monotonic() - self.desde < VENTANA_S or app.estado_servidor() != "jarvis"
 
     def lanzar(self) -> None:
         from jarvis_ext import config
 
+        self.desde = time.monotonic()
         self.proceso = subprocess.Popen(self.orden, cwd=config.raiz(), stdin=subprocess.DEVNULL,
                                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
@@ -100,16 +113,95 @@ def mostrar(buscar: Callable[[], int | None], traer: Callable[[int], None], lanz
     return "abierta"
 
 
+class Escucha:
+    """«Jarvis» con la ventana cerrada: un proceso aparte con el micrófono (fondo.py), que se cierra al cerrarse su entrada.
+
+    `al_cambiar(estado, texto)` llega desde otro hilo. Estado «»: apagada.
+    """
+
+    def __init__(self, al_cambiar: Callable[[str, str], None], orden: list[str] | None = None) -> None:
+        self._al_cambiar = al_cambiar
+        self._orden = orden or [str(Path(sys.executable).with_name("python.exe")), "-m", "jarvis_ext.cli", "voz", "--fondo"]
+        self._proceso: subprocess.Popen[str] | None = None
+        self.estado = self.texto = ""
+
+    @property
+    def encendida(self) -> bool:
+        return self._proceso is not None
+
+    def encender(self) -> None:
+        from jarvis_ext import app, config
+
+        if self.encendida:
+            return
+        with open(app.carpeta() / "escucha.log", "wb") as registro:  # fallos; nunca lo que se oye
+            p = subprocess.Popen(self._orden, cwd=config.raiz(), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=registro,
+                                 encoding="utf-8", creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        self._proceso = p
+        self._poner("preparando", "")
+        threading.Thread(target=self._leer, args=(p,), name="jarvis-escucha", daemon=True).start()
+
+    def apagar(self) -> None:
+        p, self._proceso = self._proceso, None
+        if p is not None and p.stdin is not None:
+            with contextlib.suppress(OSError):
+                p.stdin.close()
+            self._poner("", "")
+
+    def _poner(self, estado: str, texto: str) -> None:
+        self.estado, self.texto = estado, texto
+        self._al_cambiar(estado, texto)
+
+    def _leer(self, p: subprocess.Popen[str]) -> None:
+        for linea in p.stdout or ():
+            with contextlib.suppress(ValueError, KeyError, TypeError):
+                d = json.loads(linea)
+                if p is self._proceso:
+                    self._poner(str(d["estado"]), str(d["texto"]))
+        if p is self._proceso:  # se ha cerrado sin que nadie se lo pida
+            self._proceso = None
+            texto = self.texto if self.estado == "error" else "He dejado de escuchar. Mira escucha.log."
+            self.estado = ""
+            self._al_cambiar("error", texto)
+
+
 def resumen(url: str = "http://localhost:8000", espera_s: float = 1.5) -> str:
-    """Una línea para el menú: si el servidor está en marcha y si está en pausa."""
+    """Una línea para el menú: si el servidor está en marcha, si está en pausa y cuántos avisos esperan su hora."""
+    from jarvis_ext import app
+
     try:
         with urllib.request.urlopen(f"{url}/v1/jarvis/estado", timeout=espera_s) as r:
             pausa = json.load(r).get("pausa") or {}
     except (OSError, ValueError):
         return "Servidor parado"
-    if pausa.get("pausada"):
-        return f"En pausa: {pausa.get('motivo') or 'sin motivo'}"[:120]
-    return "Servidor en marcha"
+    n = app.pendientes(url, espera_s) or 0
+    avisos = f" · {n} avisos pendientes" if n > 1 else " · 1 aviso pendiente" if n else ""
+    if pausa.get("activa"):
+        return f"En pausa: {pausa.get('motivo') or 'sin motivo'}"[:100] + avisos
+    return "Servidor en marcha" + avisos
+
+
+def mandar_texto(texto: str, url: str = "http://localhost:8000", espera_s: float = 2.0) -> bool:
+    """Deja el texto seleccionado en el servidor para que lo recoja la ventana. False si JARVIS no está en marcha."""
+    from jarvis_ext import app
+
+    if app.estado_servidor(url) != "jarvis":  # en ese puerto puede haber otro programa: a ese no se le manda
+        return False
+    peticion = urllib.request.Request(f"{url}/v1/jarvis/seleccion", json.dumps({"texto": texto}).encode(),
+                                      {"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(peticion, timeout=espera_s) as r:
+            return r.status == 200
+    except OSError:
+        return False
+
+
+def insistir(texto: str, espera_s: float = 120.0, mandar: Callable[[str], bool] = mandar_texto) -> bool:
+    """Lo mismo, esperando a que el servidor arranque con la ventana."""
+    limite = time.monotonic() + espera_s
+    while not (hecho := mandar(texto)) and time.monotonic() < limite:
+        time.sleep(0.5)
+    return hecho
 
 
 # ── Windows ──────────────────────────────────────────────────────────────────
@@ -118,19 +210,19 @@ LRESULT = ctypes.c_ssize_t
 WNDPROC = ctypes.WINFUNCTYPE(LRESULT, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
 WNDENUMPROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
 
-WM_DESTROY, WM_COMMAND, WM_HOTKEY, WM_NULL = 0x0002, 0x0111, 0x0312, 0x0000
+WM_DESTROY, WM_CLOSE, WM_HOTKEY, WM_NULL = 0x0002, 0x0010, 0x0312, 0x0000
 WM_LBUTTONUP, WM_RBUTTONUP, WM_APP = 0x0202, 0x0205, 0x8000
 WM_ICONO, WM_ABRIR = WM_APP + 1, WM_APP + 2
 NIM_ADD, NIM_MODIFY, NIM_DELETE = 0, 1, 2
 NIF_MESSAGE, NIF_ICON, NIF_TIP, NIF_INFO = 0x1, 0x2, 0x4, 0x10
-NIIF_WARNING = 0x2
+NIIF_INFO, NIIF_WARNING = 0x1, 0x2
 IMAGE_ICON, LR_LOADFROMFILE, LR_DEFAULTSIZE = 1, 0x10, 0x40
-MF_STRING, MF_GRAYED, MF_SEPARATOR = 0x0, 0x1, 0x800
+MF_STRING, MF_GRAYED, MF_CHECKED, MF_SEPARATOR = 0x0, 0x1, 0x8, 0x800
 TPM_RIGHTBUTTON, TPM_RETURNCMD = 0x2, 0x100
-SW_RESTORE = 9
+SW_MINIMIZE, SW_RESTORE = 6, 9
 ERROR_ALREADY_EXISTS = 183
 ASFW_ANY = wintypes.DWORD(-1 & 0xFFFFFFFF)
-ID_ATAJO, ID_ABRIR, ID_QUITAR = 1, 10, 11
+ID_ATAJO, ID_TEXTO, ID_ABRIR, ID_QUITAR, ID_ESCUCHAR, ID_CERRAR = 1, 2, 10, 11, 12, 13
 
 
 class WNDCLASSW(ctypes.Structure):
@@ -185,6 +277,7 @@ def _api() -> tuple[ctypes.WinDLL, ctypes.WinDLL, ctypes.WinDLL]:
     u.IsIconic.argtypes = [wintypes.HWND]
     u.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
     u.SetForegroundWindow.argtypes = [wintypes.HWND]
+    u.GetForegroundWindow.restype = wintypes.HWND
     u.AllowSetForegroundWindow.argtypes = [wintypes.DWORD]
     u.DestroyWindow.argtypes = [wintypes.HWND]
     u.GetCursorPos.argtypes = [ctypes.POINTER(wintypes.POINT)]
@@ -231,6 +324,22 @@ def traer_al_frente(hwnd: int) -> None:
     u.SetForegroundWindow(hwnd)
 
 
+@contextlib.contextmanager
+def sin_la_ventana(espera_s: float = 0.4) -> Iterator[None]:
+    """Quita de delante la ventana de JARVIS mientras dura, para ver lo que tapa. Si no está delante, no la toca."""
+    u, _, _ = _api()
+    hwnd = buscar_ventana()
+    if hwnd is None or u.GetForegroundWindow() != hwnd:
+        yield
+        return
+    u.ShowWindow(hwnd, SW_MINIMIZE)
+    try:
+        time.sleep(espera_s)  # lo que tarda Windows en quitarla
+        yield
+    finally:
+        traer_al_frente(hwnd)
+
+
 def avisar_a_la_otra() -> bool:
     """Si ya hay un icono de JARVIS, le pide que abra la ventana. True si lo había."""
     u, _, _ = _api()
@@ -244,12 +353,14 @@ def avisar_a_la_otra() -> bool:
 
 
 class Bandeja:
-    def __init__(self, atajo: str, icono: Path, lanzador: Lanzador | None = None) -> None:
+    def __init__(self, atajo: str, icono: Path, lanzador: Lanzador | None = None, atajo_texto: str = "") -> None:
         self.u, self.k, self.s = _api()
-        self.atajo_texto = atajo
-        self.atajo = leer_atajo(atajo)
+        # {número: (como se escribe, (modificadores, tecla))}; los que no se pueden registrar se quitan
+        self.atajos = {i: (t, a) for i, t in ((ID_ATAJO, atajo), (ID_TEXTO, atajo_texto)) if (a := leer_atajo(t))}
         self.icono_ruta = icono
         self.lanzador = lanzador or Lanzador()
+        self.escucha = Escucha(self._voz)
+        self._estrenada = False  # ya ha dicho que escucha
         self.hwnd: int = 0
         self._proc = WNDPROC(self._mensaje)  # que no lo borre el recolector mientras viva la ventana
         self._barra = self.u.RegisterWindowMessageW("TaskbarCreated")
@@ -265,10 +376,11 @@ class Bandeja:
             raise ctypes.WinError(ctypes.get_last_error())
         self.hicono = self.u.LoadImageW(None, str(self.icono_ruta), IMAGE_ICON, 0, 0, LR_LOADFROMFILE | LR_DEFAULTSIZE)
         self._icono(NIM_ADD)
-        if self.atajo and not self.u.RegisterHotKey(self.hwnd, ID_ATAJO, *self.atajo):
-            log.warning("bandeja: no se ha podido registrar %s", self.atajo_texto)
-            self.aviso(f"{self.atajo_texto} ya lo usa otro programa. Cámbialo en [bandeja] atajo de jarvis.toml.")
-            self.atajo = None
+        for numero, (texto, teclas) in list(self.atajos.items()):
+            if not self.u.RegisterHotKey(self.hwnd, numero, *teclas):
+                log.warning("bandeja: no se ha podido registrar %s", texto)
+                self.aviso(f"{texto} ya lo usa otro programa. Cámbialo en la sección [bandeja] de jarvis.toml.")
+                del self.atajos[numero]
 
     def _datos(self) -> NOTIFYICONDATAW:
         return NOTIFYICONDATAW(cbSize=ctypes.sizeof(NOTIFYICONDATAW), hWnd=self.hwnd, uID=1)
@@ -276,13 +388,55 @@ class Bandeja:
     def _icono(self, que: int) -> None:
         d = self._datos()
         d.uFlags, d.uCallbackMessage, d.hIcon = NIF_MESSAGE | NIF_ICON | NIF_TIP, WM_ICONO, self.hicono
-        d.szTip = f"JARVIS ({self.atajo_texto})" if self.atajo else "JARVIS"
+        como = {"preparando": " · preparando el micrófono", "escuchando": " · escuchando «Jarvis»",
+                "pausa": f" · micrófono en pausa: {self.escucha.texto}"}.get(self.escucha.estado, "")
+        d.szTip = ((f"JARVIS ({self.atajos[ID_ATAJO][0]})" if ID_ATAJO in self.atajos else "JARVIS") + como)[:127]
         self.s.Shell_NotifyIconW(que, ctypes.byref(d))
 
-    def aviso(self, texto: str) -> None:
+    def aviso(self, texto: str, que: int = NIIF_WARNING) -> None:
         d = self._datos()
-        d.uFlags, d.szInfoTitle, d.szInfo, d.dwInfoFlags = NIF_INFO, "JARVIS", texto[:255], NIIF_WARNING
+        d.uFlags, d.szInfoTitle, d.szInfo, d.dwInfoFlags = NIF_INFO, "JARVIS", texto[:255], que
         self.s.Shell_NotifyIconW(NIM_MODIFY, ctypes.byref(d))
+
+    def _voz(self, estado: str, texto: str) -> None:
+        """Cómo va el micrófono. Llega desde otro hilo: lo de abrir la ventana se le pide al nuestro."""
+        if estado == "permiso":
+            self.u.PostMessageW(self.hwnd, WM_ABRIR, 0, 0)  # por voz no se aprueba nada: que lo veas
+            self.escucha.estado = "escuchando"
+        if estado == "error":
+            log.warning("bandeja: %s", texto)
+            self.aviso(texto)
+        if estado == "escuchando" and not self._estrenada:
+            self._estrenada = True
+            nube = " Contesta un modelo en la nube: le llega lo que digas como texto, no tu voz." if texto else ""
+            self.aviso(f"Te escucho: di «Jarvis» y lo que quieras. Para apagar el micrófono, clic derecho en mi icono.{nube}", NIIF_INFO)
+        self._icono(NIM_MODIFY)
+
+    def alternar_escucha(self) -> None:
+        self._estrenada = False
+        try:
+            self.escucha.apagar() if self.escucha.encendida else self.escucha.encender()
+        except OSError as exc:
+            self.aviso(f"No se ha podido encender el micrófono: {exc}")
+
+    def cerrar_todo(self) -> None:
+        """La ventana, el micrófono, el servidor y este icono."""
+        self.escucha.apagar()
+        if (ventana := buscar_ventana()) is not None:
+            self.u.PostMessageW(ventana, WM_CLOSE, 0, 0)
+
+        def parar() -> None:
+            from jarvis_ext import inicio
+
+            try:
+                log.info("bandeja: %s", inicio.parar())
+            except Exception as exc:  # noqa: BLE001 - si no se puede parar, el icono se queda y lo dice
+                log.warning("bandeja: no se ha podido parar el servidor (%s)", exc)
+                self.aviso(f"No se ha podido parar el servidor: {exc}")
+                return
+            self.u.PostMessageW(self.hwnd, WM_CLOSE, 0, 0)
+
+        threading.Thread(target=parar, name="jarvis-cerrar", daemon=True).start()
 
     def abrir(self) -> None:
         try:
@@ -291,13 +445,35 @@ class Bandeja:
             log.warning("bandeja: no se ha podido abrir JARVIS (%s)", exc)
             self.aviso(f"No se ha podido abrir JARVIS: {exc}")
 
+    def texto_seleccionado(self) -> None:
+        """Abre JARVIS con el texto seleccionado en el programa de delante. Qué hacer con él se elige en la ventana."""
+        try:
+            texto = portapapeles.copiar_seleccion(self.hwnd)
+        except OSError as exc:
+            log.warning("bandeja: no se ha podido usar el portapapeles (%s)", exc)
+            texto = ""
+        if not texto.strip():
+            self.aviso("No veo ningún texto seleccionado, o ese programa no deja copiarlo.")
+            return
+        if not mandar_texto(texto):
+            threading.Thread(target=insistir, args=(texto,), name="jarvis-texto", daemon=True).start()
+        self.abrir()
+
     def menu(self) -> None:
         m = self.u.CreatePopupMenu()
-        atajo = f"\t{self.atajo_texto}" if self.atajo else ""
-        self.u.AppendMenuW(m, MF_STRING, ID_ABRIR, f"Abrir JARVIS{atajo}")
+
+        def con(numero: int) -> str:
+            return f"\t{self.atajos[numero][0]}" if numero in self.atajos else ""
+
+        self.u.AppendMenuW(m, MF_STRING, ID_ABRIR, f"Abrir JARVIS{con(ID_ATAJO)}")
+        if ID_TEXTO in self.atajos:  # desde el menú no se puede: al abrirlo ya no hay nada seleccionado
+            self.u.AppendMenuW(m, MF_STRING | MF_GRAYED, 0, f"Preguntar por el texto seleccionado{con(ID_TEXTO)}")
+        self.u.AppendMenuW(m, MF_STRING | (MF_CHECKED if self.escucha.encendida else 0), ID_ESCUCHAR,
+                           "Escuchar «Jarvis» con la ventana cerrada")
         self.u.AppendMenuW(m, MF_STRING | MF_GRAYED, 0, resumen())
         self.u.AppendMenuW(m, MF_SEPARATOR, 0, None)
         self.u.AppendMenuW(m, MF_STRING, ID_QUITAR, "Quitar el icono (JARVIS sigue abierto)")
+        self.u.AppendMenuW(m, MF_STRING, ID_CERRAR, "Cerrar JARVIS del todo (sin él no hay recordatorios)")
         punto = wintypes.POINT()
         self.u.GetCursorPos(ctypes.byref(punto))
         self.u.SetForegroundWindow(self.hwnd)  # si no, el menú no se cierra al hacer clic fuera
@@ -306,6 +482,10 @@ class Bandeja:
         self.u.DestroyMenu(m)
         if elegido == ID_ABRIR:
             self.abrir()
+        elif elegido == ID_ESCUCHAR:
+            self.alternar_escucha()
+        elif elegido == ID_CERRAR:
+            self.cerrar_todo()
         elif elegido == ID_QUITAR:
             self.u.DestroyWindow(self.hwnd)
 
@@ -313,6 +493,9 @@ class Bandeja:
         try:
             if msg == WM_HOTKEY and wparam == ID_ATAJO or msg == WM_ABRIR:
                 self.abrir()
+                return 0
+            if msg == WM_HOTKEY and wparam == ID_TEXTO:
+                self.texto_seleccionado()
                 return 0
             if msg == WM_ICONO:
                 if lparam & 0xFFFF == WM_LBUTTONUP:
@@ -324,8 +507,9 @@ class Bandeja:
                 self._icono(NIM_ADD)
                 return 0
             if msg == WM_DESTROY:
-                if self.atajo:
-                    self.u.UnregisterHotKey(hwnd, ID_ATAJO)
+                self.escucha.apagar()
+                for numero in self.atajos:
+                    self.u.UnregisterHotKey(hwnd, numero)
                 self._icono(NIM_DELETE)
                 self.u.PostQuitMessage(0)
                 return 0
@@ -357,11 +541,14 @@ def main(argv: list[str]) -> None:
     logging.getLogger("jarvis_ext").addHandler(fichero)
     try:
         cfg = config.cargar()
-        bandeja = Bandeja(cfg.bandeja.atajo, config.raiz() / "OpenJarvis" / "frontend" / "public" / "favicon.ico")
+        bandeja = Bandeja(cfg.bandeja.atajo, config.raiz() / "OpenJarvis" / "frontend" / "public" / "favicon.ico",
+                          atajo_texto=cfg.bandeja.atajo_texto)
         bandeja.crear()
     except (AtajoNoValido, ValueError, OSError) as exc:
         app.avisar(f"No se ha podido poner el icono de JARVIS: {exc}")
         raise SystemExit(1) from None
     if not argv:
         bandeja.abrir()
+    if cfg.bandeja.escuchar:
+        bandeja.alternar_escucha()
     bandeja.bucle()

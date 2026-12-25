@@ -8,7 +8,7 @@ Las órdenes se escriben en PowerShell, en la carpeta de JARVIS. `jarvisx` es
 | Orden | Qué hace |
 |---|---|
 | `jarvisx app` | Abre la ventana (lo mismo que el icono) |
-| `jarvisx bandeja [--sin-ventana]` | Icono junto al reloj y atajo Ctrl+Alt+J para abrir JARVIS desde cualquier sitio |
+| `jarvisx bandeja [--sin-ventana]` | Icono junto al reloj, con los atajos Ctrl+Alt+J (abrir JARVIS) y Ctrl+Alt+K (con el texto seleccionado) |
 | `jarvisx inicio activar` / `desactivar` / `parar` | Arrancar con Windows, sin ventana. Dejarlo. Parar el servidor |
 | `jarvisx copia` | Copia de seguridad ahora |
 | `jarvisx copia listar` / `restaurar [ARCHIVO.zip]` | Ver las copias. Volver a una (la última si no dices cuál) |
@@ -23,9 +23,10 @@ Las órdenes se escriben en PowerShell, en la carpeta de JARVIS. `jarvisx` es
 Se hace una al día, al abrir JARVIS o con él en marcha, en `D:\Copias\JARVIS`. Se guardan las 14 últimas. Cada una se comprueba
 antes de darla por buena.
 
-- **Dentro:** memoria, tareas, registro, identidad, configuración, conversaciones de la ventana y el código con su historial.
-- **Fuera:** modelo y voces (se descargan), móviles vinculados (hay que vincularlos otra vez) y las conversaciones
-  hechas desde el móvil, que están en el móvil.
+- **Dentro:** memoria, tareas, recordatorios, registro, identidad, configuración, conversaciones de la ventana y el código con
+  su historial.
+- **Fuera:** modelo y voces (se descargan), móviles vinculados y sus avisos (hay que vincularlos otra vez), fotos y capturas del
+  chat, y las conversaciones hechas desde el móvil, que están en el móvil.
 - No van cifradas: quien abra ese disco puede leerlas.
 
 Restaurar pide que JARVIS esté cerrado y guarda antes lo que hay, en un archivo `antes-de-restaurar-…zip`. Esos no se
@@ -56,9 +57,11 @@ Hacen falta Windows 10 u 11, unos 20 GB libres y una gráfica de 8 GB para el mo
 
 ## Cambiar algo
 
-- **Permisos, carpetas, pausa, voz, copias:** `config\jarvis.toml`. Reinicia JARVIS.
+- **Permisos, carpetas, pausa, voz, atajos, imágenes, copias:** `config\jarvis.toml`. Reinicia JARVIS («Cerrar JARVIS del
+  todo» en el menú del icono, y ábrelo otra vez).
 - **Modelo o servidor:** `config\config.toml`, y después `jarvisx instalar`.
-- **Web:** en `OpenJarvis\frontend`, y después `scripts\compilar_web.ps1`. Guarda el cambio en `parches\0002`.
+- **Web:** en `OpenJarvis\frontend`, y después `scripts\compilar_web.ps1`. Guarda el cambio
+  [en el parche](#rehacer-el-parche-de-la-web).
 - **Actualizar OpenJarvis:** no es automático. Los parches son para el commit `5d8352a`; con otro hay que rehacerlos y
   repetir todas las pruebas.
 
@@ -70,6 +73,23 @@ cd jarvis_ext; ..\OpenJarvis\.venv\Scripts\python.exe -m pytest -q
 
 `scripts\revisar_dependencias.py` busca fallos de seguridad conocidos en los paquetes. Pásalo de vez en cuando.
 
+### Rehacer el parche de la web
+
+`OpenJarvis` no se guarda en el git de JARVIS: si no se rehace el parche, los cambios de la web se pierden al reinstalar. Las
+órdenes usan un índice de git aparte, para incluir los archivos nuevos sin tocar el de verdad. Los avisos sobre «LF» y «CRLF» son
+normales.
+
+```powershell
+cd OpenJarvis
+$env:GIT_INDEX_FILE = "$env:TEMP\jarvis-indice"
+git read-tree HEAD
+git add -A frontend
+git update-index --cacheinfo "100644,$(git rev-parse HEAD:frontend/tsconfig.tsbuildinfo),frontend/tsconfig.tsbuildinfo"
+git diff --cached --binary --output=..\parches\0002-web-jarvis.patch HEAD -- frontend
+Remove-Item Env:GIT_INDEX_FILE, "$env:TEMP\jarvis-indice"
+cd ..
+```
+
 ## Si algo falla
 
 | Síntoma | Qué mirar |
@@ -80,6 +100,10 @@ cd jarvis_ext; ..\OpenJarvis\.venv\Scripts\python.exe -m pytest -q
 | No contesta y no está en pausa | Que Ollama esté abierto, y que `ollama list` muestre `qwen3.5:9b` |
 | El móvil no entra | Tailscale encendido en los dos, JARVIS en marcha y `jarvisx movil` |
 | Una tarea programada no se ha hecho | Su historial, en la web. Tras 3 fallos seguidos deja de lanzarse sola |
+| Un recordatorio no ha salido | Que JARVIS estuviera en marcha: sale al abrirlo. Si no se ve, mira «No molestar» en Windows |
+| «Jarvis» no responde con la ventana cerrada | Pasa el ratón por el icono: tiene que decir que escucha. Si hay otra ventana de JARVIS escuchando, contesta esa |
+| El móvil no recibe los avisos | La dirección tiene que empezar por `https`. En Ajustes, en ese móvil, «Probar» |
+| Ctrl+Alt+K dice que no ve ningún texto | Ese programa no deja copiar, o se ejecuta como administrador |
 | Ctrl+Alt+J no hace nada | Que el icono esté junto al reloj. Si otro programa usa el atajo, cámbialo en `[bandeja]`. Lo que pasa queda en `bandeja.log` |
 | Dice que el permiso de Google ha caducado | `jarvisx google conectar`. Si pasa cada 7 días, la aplicación sigue «En pruebas»: [guía](google.md), paso 4 |
 | No hay copias nuevas | Que exista el disco D:. El motivo queda en `servidor.log` |

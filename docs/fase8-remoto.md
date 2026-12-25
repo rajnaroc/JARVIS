@@ -64,12 +64,14 @@ móvil y la puerta lo rechazaba todo. Arreglado y con test.
 
 ## 5. Límites conocidos
 
-- **Micrófono en el móvil**: los navegadores solo lo permiten con HTTPS. Hay que activar «HTTPS Certificates» en la web
-  de Tailscale (DNS) y después `jarvisx movil desactivar` y `activar`. Eso publica el nombre del PC en un registro
-  público de certificados, no su contenido. Sin HTTPS, Tailscale ya cifra el tráfico entre los dos equipos.
+- **Micrófono y recordatorios en el móvil**: los navegadores solo los permiten con HTTPS. Hay que activarlo en
+  https://login.tailscale.com/admin/dns («Enable HTTPS») y repetir `jarvisx movil activar`, que pasa la dirección a `https`. Eso
+  publica el nombre del PC en un registro público de certificados, no su contenido. La dirección cambia: las conversaciones
+  que ese móvil tuviera guardadas se quedan en la vieja. Sin HTTPS, Tailscale ya cifra el tráfico entre los dos equipos.
 - Las conversaciones se guardan en cada navegador: las del PC no salen en el móvil.
 - El PC tiene que estar encendido y con JARVIS abierto. Los permisos caducan a los 180 s.
-- Los avisos al terminar una tarea salen en Windows, no en el móvil.
+- Los recordatorios pueden salir en el móvil (`docs/fase7-automatizacion.md` §8). Los avisos al terminar una tarea, solo en
+  Windows.
 
 ## 6. Roadmap
 

@@ -7,13 +7,14 @@ RTX 4060 (8 GB) y deja la RAM casi a cero. Mientras esté en marcha, JARVIS:
 - descarga de Ollama cualquier modelo que tenga cargado (vigilante cada minuto).
 
 Se considera que FrankyCoach está en marcha si:
-1. datos-motor/en-marcha.json existe y su pid está vivo (lo escribe motor/diario.py), o
+1. datos-motor/en-marcha.json existe y sigue vivo el proceso que lo escribió (motor/diario.py), o
 2. la tarea programada «FrankyCoach diario» está en estado Running.
 Además, JARVIS/PAUSA.txt fuerza la pausa a mano.
 """
 
 from __future__ import annotations
 
+import dataclasses
 import functools
 import json
 import logging
@@ -27,7 +28,7 @@ from typing import Any, Callable, List, Optional
 import httpx
 import psutil
 
-from jarvis_ext import ejecuciones
+from jarvis_ext import ejecuciones, imagenes, tiempo
 from jarvis_ext.config import JarvisConfig, PausaConfig
 
 log = logging.getLogger("jarvis_ext.pausa")
@@ -43,16 +44,31 @@ class EstadoPausa:
     motivo: str = ""
 
 
+# Por si el reloj del PC se corrige justo al empezar la noche: ante la duda, JARVIS se aparta.
+MARGEN_RELOJ_S = 60
+
+
 def franky_en_marcha(datos_motor: Path) -> Optional[str]:
-    """Motivo si en-marcha.json apunta a un proceso vivo; None si no."""
+    """Motivo si sigue vivo el proceso que escribió en-marcha.json; None si no.
+
+    No basta con que exista ese número de proceso: una noche cortada deja el fichero, y Windows da el número a otro
+    programa (el 25-dic-2026 era una pestaña de Chrome). Quien lo escribió nació antes de escribirlo; el otro, después.
+    """
+    ruta = datos_motor / "en-marcha.json"
     try:
-        m = json.loads((datos_motor / "en-marcha.json").read_text(encoding="utf8"))
+        m = json.loads(ruta.read_text(encoding="utf8"))
+        escrito = ruta.stat().st_mtime
     except (OSError, ValueError):
         return None
     pid = m.get("pid") if isinstance(m, dict) else None
-    if isinstance(pid, int) and pid > 0 and psutil.pid_exists(pid):
-        return f"FrankyCoach está entrenando ({m.get('tipo', '?')}, pid {pid})"
-    return None
+    if not isinstance(pid, int) or pid <= 0:
+        return None
+    try:
+        if psutil.Process(pid).create_time() > escrito + MARGEN_RELOJ_S:
+            return None
+    except psutil.Error:
+        return None
+    return f"FrankyCoach está entrenando ({m.get('tipo', '?')}, pid {pid})"
 
 
 def tarea_en_marcha(nombre: str) -> bool:
@@ -220,6 +236,21 @@ def _con_precision(args: tuple[Any, ...], kwargs: dict[str, Any], intento: int =
     return kwargs
 
 
+def _preparar(args: tuple[Any, ...], kwargs: dict[str, Any]) -> tuple[tuple[Any, ...], dict[str, Any]]:
+    """Las marcas «[imagen:…]» de los mensajes, cambiadas por las imágenes, y el día que es. Solo pasa aquí: en este PC."""
+    if args:
+        return (_con_fecha(imagenes.poner(args[0])), *args[1:]), kwargs
+    return args, {**kwargs, "messages": _con_fecha(imagenes.poner(kwargs["messages"]))} if kwargs.get("messages") else kwargs
+
+
+def _con_fecha(mensajes: list[Any]) -> list[Any]:
+    """Al final de las instrucciones, y solo el día: con la hora, el modelo tendría que releerlas enteras cada minuto."""
+    for i, m in enumerate(mensajes):
+        if m.role == "system":
+            return [*mensajes[:i], dataclasses.replace(m, content=f"{m.content}\n\nHoy es {tiempo.hoy()}."), *mensajes[i + 1:]]
+    return mensajes
+
+
 def llamada_mal_escrita(exc: Exception) -> bool:
     """¿Ha rechazado Ollama la respuesta porque el modelo escribió mal la llamada a una herramienta?
 
@@ -258,6 +289,7 @@ def crear_motor_con_guardia(base: type, guardia: Guardia) -> type:
             return testigo.llamar(generar, lambda: httpx.Client(base_url=comun.base_url, timeout=comun.timeout))
 
         def generate(self, *args: Any, **kwargs: Any) -> Any:
+            args, kwargs = _preparar(args, kwargs)
             for intento in range(1, INTENTOS + 1):
                 self._guardia_jarvis.comprobar()
                 try:
@@ -277,6 +309,7 @@ def crear_motor_con_guardia(base: type, guardia: Guardia) -> type:
 
         async def _repetir(self, generar: Callable[..., Any], args: Any, kwargs: Any):
             """Reintenta solo si aún no se ha entregado nada: lo ya enviado no se puede retirar."""
+            args, kwargs = _preparar(args, kwargs)
             for intento in range(1, INTENTOS + 1):
                 self._guardia_jarvis.comprobar()
                 entregado = False

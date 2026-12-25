@@ -29,8 +29,9 @@ _SIN_CONSOLA = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 _FORMATO = "%Y%m%d-%H%M%S"
 CHATS = Path("ventana") / "Default" / "Local Storage" / "leveldb"
 TEXTOS = ("SOUL.md", "config.toml", "memory_facts.jsonl")
-# Las aprobaciones viejas no valen para nada: las decisiones quedan en audit.db.
-EXCLUIDAS = frozenset({"dispositivos.db", "approvals.db"})
+# Restaurar una copia vieja no puede devolver el acceso a un móvil revocado ni los avisos a uno que los había apagado. Y las
+# aprobaciones viejas no valen para nada: las decisiones quedan en audit.db.
+EXCLUIDAS = frozenset({"dispositivos.db", "push.db", "approvals.db"})
 _candado = threading.Lock()
 
 

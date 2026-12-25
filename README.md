@@ -1,18 +1,19 @@
 # JARVIS
 
-Asistente personal que funciona entero en este ordenador: chat, voz, archivos, aplicaciones, terminal, búsquedas,
-tareas programadas y acceso desde el móvil. Está hecho sobre [OpenJarvis](https://github.com/open-jarvis/OpenJarvis),
+Asistente personal que funciona entero en este ordenador: chat, voz, fotos y pantalla, archivos, aplicaciones, terminal,
+búsquedas, recordatorios, tareas programadas, música y acceso desde el móvil. Está hecho sobre [OpenJarvis](https://github.com/open-jarvis/OpenJarvis),
 con permisos propios: todo lo que cambia algo te pide un sí.
 
 | Quiero… | Está en |
 |---|---|
 | Usarlo | [docs/guia-de-uso.md](docs/guia-de-uso.md) |
+| Que mire una foto o tu pantalla | [docs/imagenes.md](docs/imagenes.md) |
 | Instalarlo, actualizarlo, copias de seguridad, arreglarlo si falla | [docs/guia-de-mantenimiento.md](docs/guia-de-mantenimiento.md) |
 | Saber qué protege y qué no | [docs/fase9-seguridad.md](docs/fase9-seguridad.md) |
 | Que lea tu correo y tu calendario de Google | [docs/google.md](docs/google.md) |
 | Usar Gemini en el chat y qué se envía a Google | [docs/nube.md](docs/nube.md) |
 | Usar modelos gratis de varias empresas con FreeLLMAPI | [docs/freellmapi.md](docs/freellmapi.md) |
-| Entender el núcleo animado y sus colores | [docs/aspecto.md](docs/aspecto.md) |
+| Entender el núcleo, el reloj y los colores | [docs/aspecto.md](docs/aspecto.md) |
 | Ver cómo se hizo cada parte | `docs/fase1-…` a `docs/fase10-…` |
 
 ## Carpetas

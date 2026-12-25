@@ -85,7 +85,13 @@ def test_sin_interrupciones_no_se_oye_a_si_mismo():
     m = Mesa(interrumpir=False)
     m.o.cambiar("hablando", False)
     m.decir(2)
-    assert not m.avisos and not m.frases
+    m.meter(VOZ, 1)
+    m.o.cambiar("libre", True)  # acaba de hablar con el final de su voz aún en el micrófono
+    m.meter(VOZ, 0.15)
+    m.meter(NADA, 1)
+    assert not m.frases and m.avisos == [{"tipo": "atento", "activo": True}]
+    m.decir()
+    assert m.frases == [True]
 
 
 @pytest.mark.parametrize(("texto", "abierta", "sale"), [
@@ -179,3 +185,32 @@ def test_sin_reconocimiento_lo_dice(conexion):
     conexion.motor.health = lambda: False
     with conexion.c.websocket_connect("ws://127.0.0.1:8000/v1/jarvis/voz") as ws:
         assert ws.receive_json()["tipo"] == "error"
+
+
+def test_lo_que_no_suena_a_jarvis_ni_se_transcribe(conexion, monkeypatch):
+    suena = [voz_web.oido.Nombre.NO, voz_web.oido.Nombre.QUIZA]
+    monkeypatch.setattr(voz_web.oido, "filtro", lambda _m: lambda _a: suena.pop(0))
+    with conexion.c.websocket_connect("ws://127.0.0.1:8000/v1/jarvis/voz") as ws:
+        ws.receive_json()
+        hablar(ws)
+        hablar(ws)
+        assert ws.receive_json()["accion"] == "orden" and len(conexion.oido) == 1 and not suena
+        ws.send_json({"estado": "libre", "atento": True})  # conversación abierta: no hace falta el nombre, ni el filtro
+        assert ws.receive_json() == {"tipo": "atento", "activo": True} if hablar(ws) is None else False
+        assert ws.receive_json()["accion"] == "orden" and len(conexion.oido) == 2
+
+
+def test_la_ventana_manda_sobre_el_icono(conexion):
+    """Con las dos escuchando contestaría dos veces."""
+    with conexion.c.websocket_connect("ws://127.0.0.1:8000/v1/jarvis/voz?fondo=1") as icono:
+        assert icono.receive_json() == {"tipo": "listo"}
+        with conexion.c.websocket_connect("ws://127.0.0.1:8000/v1/jarvis/voz") as ventana:
+            assert ventana.receive_json() == {"tipo": "listo"}
+            hablar(icono)
+            assert icono.receive_json() == {"tipo": "pausa", "motivo": "te escucho en la ventana"}
+            hablar(ventana)
+            assert ventana.receive_json()["accion"] == "orden"
+        hablar(icono)
+        assert icono.receive_json() == {"tipo": "pausa", "motivo": ""}
+        hablar(icono)
+        assert icono.receive_json()["accion"] == "orden" and len(conexion.oido) in (2, 3)

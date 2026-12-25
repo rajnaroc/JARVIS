@@ -42,7 +42,8 @@ JARVIS/                         repo git propio (rama main; OpenJarvis/ y .uv/ f
 
 JARVIS está en pausa si (en este orden):
 1. existe `JARVIS\PAUSA.txt` (pausa manual; manda aunque `activa = false`);
-2. `datos-motor\en-marcha.json` de FrankyCoach apunta a un pid vivo (lo escribe `motor/diario.py`);
+2. sigue vivo el proceso que escribió `datos-motor\en-marcha.json` de FrankyCoach (`motor/diario.py`). No basta con que exista
+   su número: una noche cortada deja el fichero y Windows le da el número a otro programa;
 3. la tarea programada «FrankyCoach diario» está en estado `Running`.
 
 En pausa: el motor `ollama` lanza `MotorEnPausa` con el motivo (en consola, mensaje y código de salida 3),

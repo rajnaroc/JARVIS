@@ -15,7 +15,8 @@ from pathlib import Path
 RAIZ_POR_DEFECTO = Path(__file__).resolve().parents[3]
 
 
-SECCIONES = ("pausa", "permisos", "voz", "automatizacion", "copias", "nube", "freellmapi", "bandeja")
+SECCIONES = ("pausa", "permisos", "voz", "automatizacion", "copias", "nube", "freellmapi", "bandeja",
+             "imagenes")
 
 
 def raiz() -> Path:
@@ -136,6 +137,18 @@ class BandejaConfig:
 
     # Ctrl, Alt, Mayús o Win (al menos Ctrl o Alt) + una letra, un número o F1–F12. Vacío: sin atajo
     atajo: str = "Ctrl+Alt+J"
+    # abre JARVIS con el texto seleccionado en el programa que tengas delante. Ojo: Ctrl+Alt+E, 2 o 3 son €, @ y #
+    atajo_texto: str = "Ctrl+Alt+K"
+    # atender a «Jarvis» con la ventana cerrada nada más poner el icono. Con false se enciende a mano en su menú
+    escuchar: bool = False
+
+
+@dataclass(slots=True)
+class ImagenesConfig:
+    """Fotos y capturas que adjuntas en el chat (ver imagenes.py). Se guardan solo en este PC."""
+
+    # Pasados estos días se borran solas. Al borrar una conversación se borran las suyas
+    dias: float = 30
 
 
 @dataclass(slots=True)
@@ -148,6 +161,7 @@ class JarvisConfig:
     nube: NubeConfig = field(default_factory=NubeConfig)
     freellmapi: FreeLLMAPIConfig = field(default_factory=FreeLLMAPIConfig)
     bandeja: BandejaConfig = field(default_factory=BandejaConfig)
+    imagenes: ImagenesConfig = field(default_factory=ImagenesConfig)
 
     @property
     def fichero_pausa_manual(self) -> Path:
@@ -180,4 +194,6 @@ def cargar(ruta: Path | None = None) -> JarvisConfig:
         raise ValueError(f"{ruta}: [automatizacion] intervalo_min_s >= 60, max_minutos > 0, intentos y max_fallos >= 1")
     if not (cfg.copias.cada_h > 0 and cfg.copias.conservar >= 1):
         raise ValueError(f"{ruta}: [copias] cada_h > 0 y conservar >= 1")
+    if not cfg.imagenes.dias > 0:
+        raise ValueError(f"{ruta}: [imagenes] dias > 0")
     return cfg

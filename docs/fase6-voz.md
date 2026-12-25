@@ -4,11 +4,14 @@
 
 ## 1. Uso
 
-**En la ventana de JARVIS** (14-dic-2026): botón «Hablar con JARVIS», encima de donde se escribe. Se enciende siempre a
+**En la ventana de JARVIS** (14-dic-2026): botón «Hablar», en la caja de escribir. Se enciende siempre a
 mano y se apaga al volver a pulsarlo, al salir del chat o al cerrar la ventana. Lo que dices y lo que contesta queda en
 la conversación abierta, la respuesta se lee frase a frase mientras llega y el núcleo se mueve con las dos voces.
 
-**Sin ventana**, con el servidor en marcha (`jarvisx serve`), desde una terminal:
+**Con la ventana cerrada** (24-dic-2026): clic derecho en el icono junto al reloj, «Escuchar «Jarvis» con la ventana
+cerrada». Viene apagado (apartado 10).
+
+**Desde una terminal**, con el servidor en marcha (`jarvisx serve`):
 
 ```powershell
 & "C:\Users\Usuario\Desktop\Proyectos\JARVIS\OpenJarvis\.venv\Scripts\jarvisx.exe" voz
@@ -95,7 +98,8 @@ lo que se escribía en esta se perdía.
 
 - **Sin probar con una persona**: todas las pruebas son con voz sintética. Falta micrófono real, acento y ruido.
 - **El eco con altavoces reales, sin probar.** Si se corta a sí mismo: cascos, o `interrumpir = false`.
-- En el móvil por Tailscale (http) el navegador no da el micrófono: haría falta https.
+- En el móvil, el navegador solo da el micrófono con HTTPS (`docs/fase8-remoto.md` §5).
+- Con la ventana cerrada no se le puede interrumpir: sin navegador no hay quien quite el eco.
 - Whisper `small` a veces entiende mal una palabra. `turbo` acierta más, pero en la CPU es demasiado lento (apartado 7).
 - Con la tele o gente hablando cerca gasta CPU transcribiendo, y durante los 12 s de conversación puede darse por
   aludido.
@@ -153,7 +157,7 @@ Al medir, se vio que el chat escrito ya razona un poco: para decidir si usa una 
 tope de 2048 tókenes (`pausa.py`, `_con_precision`). Con las mismas 10 preguntas (`comparar_pensar.py jarvis:qwen3.5:9b`)
 acierta 8 de 10, en 11 s de media.
 
-Con el botón «Pensar» (junto a «Investigación a fondo»; se recuerda al cerrar), lo que escribes lo contesta primero un
+Con el botón «Pensar» (junto a «Investigar»; se recuerda al cerrar), lo que escribes lo contesta primero un
 modelo de la nube que piensa, el mismo que al hablarle (`[freellmapi] voz`). Si no contesta, lo contesta el modelo local
 pensando a fondo, en `POST /v1/jarvis/pensar` (`jarvis_ext/pensar.py`). Esa ruta no usa el agente ni las herramientas, así
 que no puede tocar nada del PC. Usa la identidad de JARVIS, `think` y hasta 8192 tókenes. Mientras razona, manda un
@@ -168,3 +172,43 @@ comentario SSE cada 10 s para que no se corte la conexión, y respeta la pausa n
 En la web (servidor de prueba): con FreeLLMAPI cerrado contestó el local pensando a fondo en 11 s. Con FreeLLMAPI abierto,
 `gpt-oss-120b` en 0,7 s, y solo le llegó la pregunta nueva. El local sigue fallando a veces las horas dichas con «menos
 cuarto»: en esa prueba leyó «nueve menos cuarto» como 9:45.
+
+## 10. «Jarvis» con la ventana cerrada (24-dic-2026)
+
+Lo enciende y lo apaga el menú del icono; para que escuche desde que sale el icono, `escuchar = true` en `[bandeja]`. Viene
+apagado porque deja el micrófono siempre abierto. Es un proceso aparte (`fondo.py`) que se cierra al apagarlo o al
+desaparecer el icono. Si el servidor no está en marcha, lo arranca.
+
+- Lo que oye se mira en el PC. Si no iba con JARVIS, se descarta sin guardarlo ni anotarlo.
+- Mientras la ventana escucha, este se calla: no contestan los dos.
+- Si algo pide permiso, abre la ventana. Por voz no se aprueba nada, y así la tele tampoco puede.
+- Ocupa 63 MB, además de los 629 MB del servidor.
+
+**El oído** (`oido.py`). Con el micrófono siempre abierto, transcribir cada frase entera ocupaba 6 núcleos casi 2 segundos,
+también con la tele. Ahora primero escucha solo los 3 primeros segundos y busca el nombre de tres maneras: lo que Whisper
+escribe con la pista «Jarvis», lo que escribe sin ella y la probabilidad de que empiece por «Jarvis». Solo transcribe entero
+lo que se le parece. Es el mismo modelo ya cargado.
+
+Medido con `scripts/comparar_oido.py --entero`: 104 llamadas y 96 frases normales, con dos voces sintéticas, diciendo «Jarvis»
+y «Yarvis», a volumen normal y muy bajo.
+
+| | Antes (todo entero) | Ahora |
+|---|---|---|
+| Llamadas a las que hace caso | 101 de 104 | 103 de 104 |
+| Salta sin que lo llamen | 0 de 96 | 0 de 96 |
+| Frases normales que transcribe enteras | 96 de 96 | 27 de 96 |
+| Tiempo en descartar una frase | 1,9 s | 0,3–0,5 s |
+
+Hablar *de* él no es llamarlo: «el Jarvis este no funciona» se ignora.
+
+Las órdenes cortas (`ordenes.py`: música, volumen, recordatorios, la hora) empiezan a oírse 2–3 s después de hablar. Lo que
+contesta el modelo local, 6,5–10,5 s.
+
+`scripts/prueba_voz.py --aparte` lo prueba entero, con su propio servidor y una voz sintética en lugar del micrófono: 7 de 7 el
+25-dic-2026. No reacciona si no lo llaman, hace una orden corta, contesta, sigue la conversación sin repetir el nombre y deja de
+atender al despedirse.
+
+Ese día se repitió también `scripts/prueba_voz_web.py`, con la ventana nueva: 7 de 8 y, tras cambiar una frase, 8 de 8. El fallo era
+de la voz de la prueba: Piper dice «¿y si le sumas seis?» tan pegado que se oye «sumas es», 10 veces de 10 y también sin la pista
+«Jarvis». Con la voz de Windows la frase se oye bien, y con el texto correcto el modelo acierta 8 de 8. Ahora la frase es «¿y si le
+sumas diez?».

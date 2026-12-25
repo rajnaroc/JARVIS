@@ -44,4 +44,17 @@ cerrado `python -m jarvis_ext.cli aprobar`, que esquivaba la regla de `jarvisx a
 
 ## 5. Roadmap
 
-Las 10 fases están hechas.
+Las 10 fases están hechas. Después se han añadido:
+
+| Cuándo | Qué | Documento |
+|---|---|---|
+| 14-dic | Gemini, FreeLLMAPI y conversación por voz en la ventana | `nube.md`, `freellmapi.md`, `fase6-voz.md` |
+| 20-dic | Voz que piensa y botón «Pensar» | `fase6-voz.md` §8 y §9 |
+| 20-dic | Icono junto al reloj y Ctrl+Alt+J | `guia-de-uso.md` |
+| 24-dic | Correo y calendario de Google, solo lectura | `google.md` |
+| 25-dic | Fotos y pantalla; recordatorios a su hora, también en el móvil; «Jarvis» con la ventana cerrada; Ctrl+Alt+K; música y volumen; aspecto nuevo | `imagenes.md`, `fase7-automatizacion.md` §8, `fase6-voz.md` §10, `guia-de-uso.md`, `aspecto.md` |
+
+Pendiente de probar con una persona: la voz con un micrófono de verdad, los avisos en un móvil (falta activar HTTPS en
+Tailscale) y los dos atajos con el teclado.
+
+Ideas sin decidir: las mismas conversaciones en el PC y en el móvil, y un resumen cada mañana.

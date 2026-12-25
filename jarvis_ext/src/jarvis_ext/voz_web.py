@@ -12,12 +12,17 @@ Servidor -> navegador: {"tipo": ...}
     pausa       motivo («» al acabar)
     error       texto
 
-El audio no se guarda. Lo que no iba con JARVIS se descarta aquí: ni se manda al navegador ni se anota.
+El audio no se guarda. Lo que no iba con JARVIS se descarta aquí: ni se manda al navegador ni se anota, y casi siempre sin
+llegar a transcribirlo (oido.py).
+
+Con `?fondo=1` es el icono de la bandeja escuchando sin ventana (fondo.py): se calla si te escucha una ventana, para que no
+contesten los dos, y no se le puede hablar encima, porque ahí nadie quita el eco de los altavoces.
 """
 
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import json
 import logging
 import time
@@ -26,7 +31,7 @@ from typing import Any
 
 import numpy as np
 
-from jarvis_ext import voz
+from jarvis_ext import oido, voz
 from jarvis_ext.config import VozConfig
 from jarvis_ext.pausa import Guardia
 
@@ -49,6 +54,8 @@ class Oyente:
         self._atento = False
 
     def cambiar(self, estado: str, atento: bool) -> None:
+        if self.estado == "hablando" and not self.cfg.interrumpir:
+            self._seg.reiniciar()  # lo que tenga a medias es su propia voz
         self.estado = estado
         self._hasta = self._reloj() + self.cfg.conversacion_s if estado == "libre" and atento else 0.0
 
@@ -79,9 +86,9 @@ class Oyente:
         return avisos, (frase, abierta) if frase is not None else None
 
 
-def interpretar(texto: str, abierta: bool) -> dict[str, Any] | None:
+def interpretar(texto: str, abierta: bool, nombre: oido.Nombre = oido.Nombre.QUIZA) -> dict[str, Any] | None:
     """Qué hacer con lo transcrito. None: no iba con JARVIS."""
-    orden = voz.orden_tras_nombre(texto)
+    orden = oido.orden(texto, nombre)
     if orden is None:
         if not abierta or not texto:
             return None
@@ -92,8 +99,13 @@ def interpretar(texto: str, abierta: bool) -> dict[str, Any] | None:
 
 async def atender(ws: Any, cfg: VozConfig, guardia: Guardia, transcribir: Callable[[np.ndarray], str],
                   crear_detector: Callable[[], Callable[[np.ndarray], float]] = voz.DetectorVoz,
-                  cada_s: float = 5.0) -> None:
-    """Bucle de una conexión ya aceptada. Acaba cuando el navegador se va."""
+                  cada_s: float = 5.0, *,
+                  escuchar: Callable[[np.ndarray], oido.Nombre] = lambda _: oido.Nombre.QUIZA,
+                  ceder: Callable[[], str] = lambda: "") -> None:
+    """Bucle de una conexión ya aceptada. Acaba cuando el navegador se va.
+
+    `escuchar` descarta sin transcribir lo que no suena a «Jarvis»; `ceder` da el motivo para callarse, si lo hay.
+    """
     oyente = Oyente(cfg, await asyncio.to_thread(crear_detector))
     frases: asyncio.Queue[tuple[np.ndarray, bool]] = asyncio.Queue(FRASES_EN_ESPERA)
 
@@ -103,8 +115,11 @@ async def atender(ws: Any, cfg: VozConfig, guardia: Guardia, transcribir: Callab
     async def transcribir_frases() -> None:
         while True:
             audio, abierta = await frases.get()
+            nombre = oido.Nombre.QUIZA if abierta else await asyncio.to_thread(escuchar, audio)
+            if nombre is oido.Nombre.NO:
+                continue
             try:
-                hecho = interpretar(await asyncio.to_thread(transcribir, audio), abierta)
+                hecho = interpretar(await asyncio.to_thread(transcribir, audio), abierta, nombre)
             except Exception as exc:  # noqa: BLE001 - una frase perdida no corta la conversación
                 log.warning("no se ha podido transcribir: %s", type(exc).__name__)
                 await enviar({"tipo": "error", "texto": "No he podido entender esa frase"})
@@ -113,7 +128,7 @@ async def atender(ws: Any, cfg: VozConfig, guardia: Guardia, transcribir: Callab
                 await enviar(hecho)
 
     trabajador = asyncio.create_task(transcribir_frases())
-    motivo, revisar = "", 0.0
+    motivo, pausa, revisar = "", "", 0.0
     try:
         await enviar({"tipo": "listo"})
         while (m := await ws.receive())["type"] != "websocket.disconnect":
@@ -134,11 +149,11 @@ async def atender(ws: Any, cfg: VozConfig, guardia: Guardia, transcribir: Callab
             if time.monotonic() >= revisar:
                 revisar = time.monotonic() + cada_s
                 e = guardia.ultimo()
-                nuevo = (e.motivo or "en pausa") if e.pausada else ""
-                if nuevo != motivo:
-                    motivo = nuevo
-                    oyente.reiniciar()
-                    await enviar({"tipo": "pausa", "motivo": motivo})
+                pausa = (e.motivo or "en pausa") if e.pausada else ""
+            if (nuevo := pausa or ceder()) != motivo:
+                motivo = nuevo
+                oyente.reiniciar()
+                await enviar({"tipo": "pausa", "motivo": motivo})
             if motivo:
                 continue
             for bloque in np.frombuffer(datos, np.int16).reshape(-1, voz.BLOQUE):
@@ -156,6 +171,8 @@ async def atender(ws: Any, cfg: VozConfig, guardia: Guardia, transcribir: Callab
 def anadir_rutas(router: Any, cfg: VozConfig, guardia: Guardia) -> None:
     from fastapi import WebSocket, WebSocketDisconnect
 
+    ventanas: set[int] = set()
+
     async def escuchar(ws: WebSocket) -> None:
         await ws.accept()
         motor = getattr(ws.app.state, "speech_backend", None)
@@ -164,12 +181,19 @@ def anadir_rutas(router: Any, cfg: VozConfig, guardia: Guardia) -> None:
             await ws.close()
             return
         extra = {"hotwords": "Jarvis"} if getattr(motor, "supports_hotwords", False) else {}
+        fondo = ws.query_params.get("fondo") == "1"
+        if not fondo:
+            ventanas.add(id(ws))
         try:
-            await atender(ws, cfg, guardia,
-                          lambda audio: motor.transcribe(voz.a_wav(audio), format="wav", language=None, **extra).text.strip())
+            await atender(ws, dataclasses.replace(cfg, interrumpir=False) if fondo else cfg, guardia,
+                          lambda audio: motor.transcribe(voz.a_wav(audio), format="wav", language=None, **extra).text.strip(),
+                          escuchar=oido.filtro(motor),
+                          ceder=lambda: "te escucho en la ventana" if fondo and ventanas else "")
             await ws.close()
         except (WebSocketDisconnect, RuntimeError):
             pass  # se ha cerrado la ventana
+        finally:
+            ventanas.discard(id(ws))
 
     # Con `from __future__ import annotations`, FastAPI no resuelve un WebSocket importado dentro de la función.
     escuchar.__annotations__["ws"] = WebSocket

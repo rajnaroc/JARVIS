@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 
 import httpx
+import psutil
 import pytest
 
 from jarvis_ext import config as jconfig
@@ -42,6 +43,14 @@ def test_franky_vivo_pausa(cfg):
 
 def test_pid_muerto_no_pausa(cfg):
     escribir_en_marcha(cfg, 2**22 + 12345)  # pid que no existe
+    assert not pausa.Guardia(cfg).estado().pausada
+
+
+def test_si_otro_programa_hereda_el_numero_de_una_noche_cortada_no_pausa(cfg):
+    escribir_en_marcha(cfg, os.getpid())
+    ruta = Path(cfg.pausa.franky_datos) / "en-marcha.json"
+    antes = psutil.Process().create_time() - 2 * 86400  # lo escribió otro, dos días antes de nacer este proceso
+    os.utime(ruta, (antes, antes))
     assert not pausa.Guardia(cfg).estado().pausada
 
 

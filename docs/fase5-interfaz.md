@@ -79,8 +79,8 @@ powershell -ExecutionPolicy Bypass -File scripts\compilar_web.ps1
 
 El script baja un npm propio a `.uv\npm` (la web pide una versión más nueva que la del sistema) y no toca el otro.
 
-Después de cambiar la web hay que rehacer el parche 0002 con `git diff` dentro de `OpenJarvis`, sin
-`frontend/tsconfig.tsbuildinfo`.
+Después de cambiar la web hay que rehacer el parche 0002: las órdenes están en la
+[guía de mantenimiento](guia-de-mantenimiento.md#rehacer-el-parche-de-la-web).
 
 ## 4. Pruebas
 

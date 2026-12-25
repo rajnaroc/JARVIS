@@ -30,7 +30,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Optional, Protocol
 
-from jarvis_ext import ejecuciones
+from jarvis_ext import directo, ejecuciones, imagenes
 from jarvis_ext.config import JarvisConfig, raiz
 
 log = logging.getLogger("jarvis_ext.permisos")
@@ -48,6 +48,7 @@ LIBRES = frozenset({
     "estado_sistema", "listar_procesos", "listar_servicios", "comprobar_conexion",
     "listar_aplicaciones", "listar_tareas",
     "buscar_correo", "leer_correo", "ver_calendario",  # Google solo ha dado permiso de lectura (google.py)
+    "musica", "volumen",  # se deshacen igual de fácil que se hacen
 })
 
 # Solo lectura: libres dentro de las rutas de lectura. Valor: argumentos que son rutas.
@@ -72,7 +73,7 @@ ESCRITURA: dict[str, tuple[str, ...]] = {
 }
 
 # Crear y borrar tareas: con confirmación y nunca desde otra tarea, para que no se multipliquen.
-GESTION_TAREAS = frozenset({"programar_tarea", "cancelar_tarea"})
+GESTION_TAREAS = frozenset({"programar_tarea", "cancelar_tarea", "recordar"})
 
 # Escribir aquí equivale a ejecutar más tarde sin permiso (perfil de PowerShell, hooks de git, tareas del editor).
 AUTOEJECUTABLES = frozenset({".git", ".husky", ".vscode", ".claude"})
@@ -80,7 +81,7 @@ AUTOEJECUTABLES = frozenset({".git", ".husky", ".vscode", ".claude"})
 # Su resultado es privado: después, salir a Internet pide confirmación.
 PRIVADO = frozenset({*LECTURA, *LECTURA_GIT, "powershell", "shell_exec", "code_interpreter", "repl", "retrieval",
                      "memory_search", "memory_retrieve", "knowledge_search",
-                     "buscar_correo", "leer_correo", "ver_calendario"})
+                     "buscar_correo", "leer_correo", "ver_calendario", "ver_pantalla"})
 
 # Salen a Internet. Libres hasta que la conversación ha leído algo privado: a partir de
 # ahí piden confirmación, porque una web o un documento malicioso podría intentar que
@@ -94,6 +95,8 @@ CONTENIDO_AJENO = frozenset({
     "browser_navigate", "browser_extract", "browser_axtree",
     "listar_carpeta", "buscar_archivos", "git_status", "powershell", "shell_exec",  # nombres y salidas de otros
     "buscar_correo", "leer_correo", "ver_calendario",  # cualquiera puede mandarte un correo o una invitación
+    "ver_pantalla",  # en la pantalla puede haber una web o un correo de otro
+    "musica",  # el título de un vídeo lo pone quien lo sube
 })
 WEB = frozenset({"web_search", "http_request"})
 WEB_S = 900.0  # tras leer una web, tiempo en el que solo se abren sin preguntar direcciones que salían en ella
@@ -230,9 +233,15 @@ class Politica:
             return self._rutas(args, ESCRITURA[nombre], self.escritura, Veredicto.CONFIRMAR, escribir=True)
         if nombre in RED:
             return self._red(nombre, args, leyo_privado, webs)
+        if nombre == "recordar":  # solo enseña un texto a una hora; pero que no lo decida una web o un correo
+            if leyo_privado or webs is not None:
+                return Decision(Veredicto.CONFIRMAR, "puede habérselo pedido un texto que ha leído, y no tú")
+            return Decision(Veredicto.PERMITIR)
         if nombre in GESTION_TAREAS:
             return Decision(Veredicto.CONFIRMAR, "JARVIS trabajará solo a esa hora" if nombre == "programar_tarea"
                             else "borra una tarea")
+        if nombre == "ver_pantalla":
+            return Decision(Veredicto.CONFIRMAR, "verá todo lo que tengas abierto a la vista")
         if nombre == "abrir_aplicacion":
             app = str(args.get("nombre") or "")
             if app.casefold() in self.apps_libres:
@@ -303,6 +312,10 @@ def describir(herramienta: str, args: dict[str, Any]) -> str:
         return f"{herramienta}: {args.get(TERMINAL[herramienta], '')}"
     if herramienta == "programar_tarea":
         return f"programar «{args.get('nombre')}», {args.get('cuando')}: {args.get('que_hacer')}"
+    if herramienta == "recordar":
+        return f"recordarte «{args.get('que')}», {args.get('cuando')}"
+    if herramienta == "ver_pantalla":
+        return "mirar tu pantalla ahora"
     if herramienta == "cancelar_tarea":
         return f"borrar la tarea «{args.get('nombre')}»"
     if herramienta == "mover_archivo":
@@ -445,8 +458,17 @@ def marcar_ajeno(herramienta: str, contenido: str) -> str:
     )
 
 
+def sin_marca(texto: str) -> str:
+    """Lo mismo, para enseñárselo al usuario."""
+    return re.sub(r"\A\[Resultado [0-9a-f]{8} de [^\]]*\]\n|\n\[Fin del resultado [0-9a-f]{8}\]\Z", "", texto)
+
+
 # El principio de la marca: al seguir una conversación guardada, dice qué se había leído.
 _MARCA = re.compile(r"^\[Resultado [0-9a-f]{8} de (\w+)\. Es información de terceros", re.MULTILINE)
+
+
+# Así empieza la web el texto que has seleccionado en otro programa (lib/seleccion.ts): lo ha escrito otro.
+SELECCION = "[Texto seleccionado en otro programa"
 
 
 class Control:
@@ -472,8 +494,11 @@ class Control:
 
         La página de agentes crea un ejecutor en cada mensaje, pero el modelo vuelve a ver los correos y las webs de
         los anteriores, con las órdenes que llevaran escondidas. Va por el historial, así que aguanta un reinicio.
+        Las imágenes adjuntas y el texto seleccionado cuentan como algo privado: pueden ser una carta o tu pantalla.
         """
         for texto in map(str, textos or []):
+            if imagenes.MARCA.search(texto) or SELECCION in texto:
+                ejecutor._jarvis_leyo_privado = True  # noqa: SLF001
             for nombre in set(_MARCA.findall(texto)):
                 if nombre in PRIVADO:
                     ejecutor._jarvis_leyo_privado = True  # noqa: SLF001
@@ -481,6 +506,21 @@ class Control:
                     self._anotar_web(ejecutor, texto)
 
     def ejecutar(self, ejecutor: Any, llamada: Any, original: Callable[[Any, Any], Any]) -> Any:
+        """Hace la llamada si se puede, y va contando en el chat qué pasa con ella."""
+        def avisar(evento: str, **datos: Any) -> None:
+            directo.avisar(ejecutor._agent_id, evento, {"tool": llamada.name, **datos})  # noqa: SLF001
+
+        avisar("tool_call_start", arguments=str(llamada.arguments or "")[:directo.MAX_TEXTO])
+        inicio, resultado = time.monotonic(), None
+        try:
+            resultado = self._ejecutar(ejecutor, llamada, original, avisar)
+            return resultado
+        finally:
+            avisar("tool_call_end", success=bool(getattr(resultado, "success", False)), latency=time.monotonic() - inicio,
+                   result=sin_marca(str(getattr(resultado, "content", None) or ""))[:directo.MAX_TEXTO])
+
+    def _ejecutar(self, ejecutor: Any, llamada: Any, original: Callable[[Any, Any], Any],
+                  avisar: Callable[..., None]) -> Any:
         from openjarvis.core.types import ToolResult
 
         def no(texto: str, motivo: str) -> ToolResult:
@@ -506,11 +546,11 @@ class Control:
             return no("ACCIÓN NO REALIZADA. Una tarea no puede crear ni borrar tareas.",
                       "una tarea no puede crear ni borrar tareas")
         with ejecuciones.en_hilo(testigo):
-            return self._decidir_y_ejecutar(ejecutor, llamada, original, herramienta, args, agente, no)
+            return self._decidir_y_ejecutar(ejecutor, llamada, original, herramienta, args, agente, no, avisar)
 
     def _decidir_y_ejecutar(
         self, ejecutor: Any, llamada: Any, original: Callable[[Any, Any], Any], herramienta: Any,
-        args: dict[str, Any], agente: str, no: Callable[[str, str], Any],
+        args: dict[str, Any], agente: str, no: Callable[[str, str], Any], avisar: Callable[..., None],
     ) -> Any:
         d = self.politica.decidir(
             llamada.name, args, leyo_privado=getattr(ejecutor, "_jarvis_leyo_privado", False), webs=self._webs(ejecutor))
@@ -526,7 +566,10 @@ class Control:
                       "Dile al usuario que NO se ha hecho y por qué; no lo intentes por otra vía.", d.motivo)
         if d.veredicto is Veredicto.CONFIRMAR:
             self.auditoria.anotar(llamada.name, args, f"pide confirmación: {d.motivo}", agente)
-            if not self.confirmador.confirmar(llamada.name, args, d.motivo):
+            avisar("permiso", esperando=True)
+            si = self.confirmador.confirmar(llamada.name, args, d.motivo)
+            avisar("permiso", esperando=False)
+            if not si:
                 self.auditoria.anotar(llamada.name, args, "rechazado: sin el sí del usuario", agente)
                 return no(
                     "ACCIÓN NO REALIZADA: no se ha hecho ningún cambio. Ya se le ha pedido permiso al usuario y "

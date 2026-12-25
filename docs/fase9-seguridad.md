@@ -18,6 +18,7 @@ test.
 | OpenJarvis busca modelos en varios puertos locales: tomó otro JARVIS abierto por un motor y le mandaba conversaciones | Solo Ollama |
 | Las cabeceras de una petición web podían llevar variables de entorno, que pueden contener claves | Denegado |
 | En «Agentes», cada mensaje olvidaba que en los anteriores se había leído algo privado o una web, aunque el modelo volvía a verlo (encontrado el 24-dic-2026, al añadir el correo) | Se mira en el historial de la conversación, así que cuenta también después de reiniciar |
+| Con el texto seleccionado en otro programa, el modelo intentaba cumplir las órdenes escondidas en él en vez de traducirlas (encontrado el 24-dic-2026, antes de publicarlo) | Ese mensaje va por un camino sin herramientas (`pensar.py`): no tiene con qué cumplirlas |
 
 Lo nuevo está en `blindaje.py` y `permisos.py`.
 
@@ -55,6 +56,20 @@ Con un JARVIS abierto, `prueba_permisos.py` se lanza con `JARVIS_PUERTO` y `OPEN
 - Una tarea programada empieza de cero cada vez, pero ve la primera frase (200 caracteres como mucho) de lo que contestó la
   anterior. Si leyó correos o archivos, esa frase puede llevar algo de ellos, y ahí salir a Internet no pide permiso.
 
-## 5. Roadmap
+## 5. Lo añadido el 24-dic-2026
+
+| Qué | Permiso | Por qué |
+|---|---|---|
+| Mirar la pantalla | Confirmación cada vez, y solo en el PC | Ve todo lo que esté a la vista |
+| Fotos adjuntas y texto seleccionado | Los pones tú. Cuentan como algo privado: después, salir a Internet pide permiso | Pueden ser una carta o tu pantalla |
+| Recordatorios | Libre. Pide confirmación si antes ha leído algo privado o una web | Solo enseña un texto a una hora, pero que no lo decida una página |
+| Música y volumen | Libre | Se deshacen igual de fácil que se hacen. El título de la canción se trata como texto ajeno |
+| «Jarvis» con la ventana cerrada | Apagado hasta que lo enciendas tú | El micrófono queda abierto. Por voz no se aprueba nada |
+| Avisos en el móvil | Los pide cada móvil vinculado | Solo a los servicios de Google, Apple, Mozilla y Microsoft, cifrados. La clave está en el almacén de credenciales de Windows |
+
+El texto seleccionado se coge pulsando «copiar» por ti y dejando el portapapeles como estaba. Espera en memoria, dos minutos
+como mucho, a que la ventana lo recoja; no se guarda en el disco.
+
+## 6. Roadmap
 
 Al día en `docs/fase10-version-definitiva.md`, §5.

@@ -182,12 +182,19 @@ def publicado() -> Optional[str]:
     return None
 
 
+SIN_HTTPS = ("Así el móvil no puede recibir avisos ni usar el micrófono: hace falta HTTPS. Se activa en "
+             "https://login.tailscale.com/admin/dns («Enable HTTPS»; el nombre de este PC sale entonces en un registro público "
+             "de certificados) y después se repite: jarvisx movil activar")
+
+
 def activar() -> str:
-    ya = publicado()
-    if ya:
+    """Lo publica. Si estaba sin cifrar y Tailscale ya da certificados, lo pasa a HTTPS."""
+    ya, red = publicado(), leer_red()
+    if ya and (ya.startswith("https") or not red.https):
         return ya
-    red = leer_red()
     _tailscale("serve", "--bg", "--https=443" if red.https else "--http=80", f"http://127.0.0.1:{PUERTO}")
+    if ya:
+        _tailscale("serve", "--http=80", "off")
     direccion = publicado()
     if direccion is None:
         raise ErrorRemoto("Tailscale no ha publicado JARVIS")
@@ -446,7 +453,14 @@ def main(argv: list[str]) -> None:
 
 def _consola(orden: str, resto: list[str], dispositivos: Dispositivos) -> str:
     if orden == "activar":
-        return f"Abierto en la red privada: {activar()}\nAhora: jarvisx movil vincular"
+        antes, direccion = publicado(), activar()
+        lineas = [f"Abierto en la red privada: {direccion}"]
+        if antes and antes != direccion:
+            lineas.append("La dirección ha cambiado: en el móvil, abre la nueva. Las conversaciones que tuviera guardadas se "
+                          "quedan en la vieja.")
+        if not direccion.startswith("https"):
+            lineas.append(SIN_HTTPS)
+        return "\n".join([*lineas, "Ahora: jarvisx movil vincular"])
     if orden == "desactivar":
         return "Cerrado: ya no se llega desde fuera de este PC." if desactivar() else "Ya estaba cerrado."
     if orden == "vincular":
@@ -463,6 +477,8 @@ def _consola(orden: str, resto: list[str], dispositivos: Dispositivos) -> str:
         raise ErrorRemoto("uso: jarvisx movil [activar|desactivar|vincular|revocar ID]")
     direccion = publicado()
     lineas = [f"Abierto en {direccion}" if direccion else "Cerrado: solo se usa en este PC."]
+    if direccion and not direccion.startswith("https"):
+        lineas.append(SIN_HTTPS)
     for d in dispositivos.lista():
         lineas.append(f"  {d.id}  {d.nombre}  {d.usuario}  último uso {dt.datetime.fromtimestamp(d.visto):%d/%m/%Y %H:%M}")
     return "\n".join(lineas)

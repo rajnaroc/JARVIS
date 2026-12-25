@@ -4,16 +4,23 @@
     GET    /v1/jarvis/recuerdos       lo que JARVIS recuerda del usuario
     DELETE /v1/jarvis/recuerdos/{id}  olvida uno
     GET    /v1/jarvis/auditoria       últimas decisiones sobre herramientas
-    GET    /v1/jarvis/tareas          próximas ejecuciones e historial
+    GET    /v1/jarvis/tareas          próximas ejecuciones, historial y recordatorios
+    DELETE /v1/jarvis/recordatorios/{id}
     POST   /v1/jarvis/tareas/{agente}/cancelar   para la ejecución en marcha
     GET    /v1/jarvis/dispositivos    quién puede entrar desde fuera (ver remoto.py)
     POST   /v1/jarvis/dispositivos/codigo   código para vincular otro; solo desde este PC
     DELETE /v1/jarvis/dispositivos/{id}     revoca uno
+           /v1/jarvis/push            avisos en ese móvil (ver push.py)
     GET    /v1/jarvis/nube            si Gemini está listo y qué modelos ofrece (ver nube.py)
     POST   /v1/jarvis/nube/chat       conversación con Gemini; no pasa por OpenJarvis
     GET    /v1/jarvis/freellmapi      lo mismo con FreeLLMAPI (ver freellmapi.py)
     POST   /v1/jarvis/freellmapi/chat
     POST   /v1/jarvis/pensar          el modelo local piensa a fondo, sin herramientas (ver pensar.py)
+    POST   /v1/jarvis/orden           «pausa», «baja el volumen»…: se hace sin ningún modelo (ver ordenes.py)
+    POST   /v1/jarvis/seleccion       el texto seleccionado en otro programa (ver seleccion.py); /recoger se lo lleva
+    POST   /v1/jarvis/imagenes        adjunta una imagen y devuelve su número (ver imagenes_web.py)
+    POST   /v1/jarvis/imagenes/pantalla   adjunta lo que hay en la pantalla; solo desde este PC
+    GET, DELETE /v1/jarvis/imagenes/{id}
     WS     /v1/jarvis/voz             escucha continua de la ventana (ver voz_web.py)
     POST   /v1/jarvis/vincular        cambia un código por una sesión
 """
@@ -29,8 +36,8 @@ from typing import Any
 import httpx
 import psutil
 
-from jarvis_ext import avisos, freellmapi, nube, pensar, remoto, voz_web
-from jarvis_ext.config import FreeLLMAPIConfig, NubeConfig, VozConfig
+from jarvis_ext import avisos, freellmapi, imagenes_web, nube, ordenes, pensar, push, recordatorios, remoto, seleccion, voz_web
+from jarvis_ext.config import FreeLLMAPIConfig, ImagenesConfig, NubeConfig, VozConfig
 from jarvis_ext.herramientas.sistema import leer_gpu
 from jarvis_ext.pausa import Guardia
 
@@ -104,8 +111,9 @@ def leer_auditoria(registro: Any, cuantas: int) -> dict[str, Any]:
 
 
 def crear_router(guardia: Guardia, dispositivos: Any, nube_cfg: NubeConfig | None = None,
-                 voz_cfg: VozConfig | None = None, libre_cfg: FreeLLMAPIConfig | None = None) -> Any:
-    from fastapi import APIRouter, HTTPException, Query
+                 voz_cfg: VozConfig | None = None, libre_cfg: FreeLLMAPIConfig | None = None,
+                 imagenes_cfg: ImagenesConfig | None = None) -> Any:
+    from fastapi import APIRouter, Body, HTTPException, Query
     from openjarvis.core.paths import get_config_dir
 
     router = APIRouter(prefix="/v1/jarvis", tags=["jarvis"])
@@ -148,7 +156,15 @@ def crear_router(guardia: Guardia, dispositivos: Any, nube_cfg: NubeConfig | Non
     def tareas() -> dict[str, Any]:
         from jarvis_ext import automatizacion
 
-        return automatizacion.resumen(automatizacion.Planificador.registro)
+        r = recordatorios.activos()
+        return {**automatizacion.resumen(automatizacion.Planificador.registro), "recordatorios": r.lista() if r else []}
+
+    @router.delete("/recordatorios/{id_}")
+    def quitar_recordatorio(id_: str) -> dict[str, Any]:
+        r = recordatorios.activos()
+        if r is None or not r.quitar(id_):
+            raise HTTPException(404, "Ese recordatorio ya no está")
+        return {"borrado": id_}
 
     @router.post("/tareas/{agente}/cancelar")
     def cancelar(agente: str) -> dict[str, Any]:
@@ -158,20 +174,30 @@ def crear_router(guardia: Guardia, dispositivos: Any, nube_cfg: NubeConfig | Non
             raise HTTPException(409, "No está en marcha")
         return {"cancelada": agente}
 
+    @router.post("/orden")
+    def orden(texto: str = Body(embed=True, max_length=20_000)) -> dict[str, Any]:
+        """Qué ha pasado, o null si no es una orden corta y tiene que contestar un modelo."""
+        return {"respuesta": ordenes.atender(texto)}
+
     nube_cfg = nube_cfg or NubeConfig()
     nube.anadir_rutas(router, nube_cfg, nube.Contador(get_config_dir() / "nube.json", nube_cfg.max_dia))
     libre_cfg = libre_cfg or FreeLLMAPIConfig()
     freellmapi.anadir_rutas(router, libre_cfg, nube.Contador(get_config_dir() / "freellmapi.json", libre_cfg.max_dia),
                             freellmapi.Bloqueo(get_config_dir() / "freellmapi-bloqueo.json"))
     pensar.anadir_rutas(router, guardia)
+    seleccion.anadir_rutas(router)
+    imagenes_web.anadir_rutas(router, imagenes_cfg or ImagenesConfig())
     voz_web.anadir_rutas(router, voz_cfg or VozConfig(), guardia)
     remoto.anadir_rutas(router, dispositivos, avisos.en_segundo_plano)
+    moviles = push.Avisos(get_config_dir() / "push.db", lambda: {d.id for d in dispositivos.lista()})
+    push.instalar(moviles)
+    push.anadir_rutas(router, moviles)
     return router
 
 
 def instalar(guardia: Guardia, dispositivos: Any = None, nombres: Any = None,
              nube_cfg: NubeConfig | None = None, voz_cfg: VozConfig | None = None,
-             libre_cfg: FreeLLMAPIConfig | None = None) -> None:
+             libre_cfg: FreeLLMAPIConfig | None = None, imagenes_cfg: ImagenesConfig | None = None) -> None:
     """Hace que create_app de OpenJarvis incluya las rutas de JARVIS. Idempotente."""
     from openjarvis.server import app as modulo
 
@@ -182,7 +208,7 @@ def instalar(guardia: Guardia, dispositivos: Any = None, nombres: Any = None,
     def create_app(*args: Any, **kwargs: Any) -> Any:
         app = original(*args, **kwargs)
         antes = len(app.router.routes)
-        app.include_router(crear_router(guardia, dispositivos, nube_cfg, voz_cfg, libre_cfg))
+        app.include_router(crear_router(guardia, dispositivos, nube_cfg, voz_cfg, libre_cfg, imagenes_cfg))
         # La web captura todo lo que no conoce («/{full_path:path}»): las nuestras van delante.
         rutas = app.router.routes
         rutas[:] = rutas[antes:] + rutas[:antes]

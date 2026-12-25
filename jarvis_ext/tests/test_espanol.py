@@ -26,8 +26,8 @@ def test_no_queda_ninguna_herramienta_en_ingles(instalado) -> None:
     assert iguales <= {"estado_sistema", "listar_procesos", "listar_servicios", "comprobar_conexion", "listar_carpeta",
                        "buscar_archivos", "mover_archivo", "listar_aplicaciones", "abrir_aplicacion",
                        "cerrar_aplicacion", "powershell",
-                       "programar_tarea", "listar_tareas", "cancelar_tarea",
-                       "buscar_correo", "leer_correo", "ver_calendario"}
+                       "programar_tarea", "recordar", "listar_tareas", "cancelar_tarea",
+                       "buscar_correo", "leer_correo", "ver_calendario", "ver_pantalla", "musica", "volumen"}
 
 
 def test_plantillas_en_espanol_y_contestan_en_espanol(instalado) -> None:

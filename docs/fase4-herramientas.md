@@ -24,6 +24,10 @@ Una herramienta que no esté en las tablas siempre pide confirmación.
 | Abrir aplicaciones | Libre las de `apps_libres`; el resto, confirmación |
 | Cerrar aplicaciones | Confirmación. Protegidos: Windows, Python, Bun, Ollama y terminales (el entreno de FrankyCoach) |
 | Buscar o leer en Internet | Libre. Pide confirmación si envía datos, o si en esa tarea ya se ha leído algo privado |
+| Correo y calendario de Google (24-dic-2026) | Libre: Google solo ha dado permiso para leer |
+| Mirar la pantalla (24-dic-2026) | Confirmación cada vez |
+| Poner un recordatorio (24-dic-2026) | Libre. Pide confirmación si antes ha leído algo privado o una web |
+| Música y volumen (24-dic-2026) | Libre |
 
 - **Confirmar**: en la consola pregunta ahí mismo. En la API queda en la cola de aprobaciones de OpenJarvis
   (`/v1/approvals`, la campana de la web) hasta 180 s; sin respuesta es un no. Un sí vale para una sola vez.
@@ -47,7 +51,8 @@ jarvisx auditoria 20
 `estado_sistema`, `listar_procesos`, `listar_servicios`, `comprobar_conexion`, `listar_carpeta`,
 `buscar_archivos`, `mover_archivo` (nunca sobrescribe), `listar_aplicaciones`, `abrir_aplicacion`,
 `cerrar_aplicacion` (como pulsar la X) y `powershell` (tiempo límite, mata los procesos hijos y no recibe las
-claves del entorno). De OpenJarvis se usan: `file_read`, `pdf_extract`, `file_write`, `apply_patch`, `git_*`,
+claves del entorno). Añadidas después: tareas y recordatorios ([fase 7](fase7-automatizacion.md)), Google
+([google.md](google.md)), `ver_pantalla` ([imagenes.md](imagenes.md)), `musica` y `volumen`. De OpenJarvis se usan: `file_read`, `pdf_extract`, `file_write`, `apply_patch`, `git_*`,
 `web_search`, `http_request`, `calculator` y `think`.
 
 No hay herramienta para borrar archivos: solo mediante una orden de PowerShell aprobada.
