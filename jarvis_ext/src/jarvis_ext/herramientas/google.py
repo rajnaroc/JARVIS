@@ -9,14 +9,18 @@ from urllib.parse import quote
 
 from jarvis_ext import google
 from jarvis_ext.herramientas._base import ErrorHerramienta, Herramienta, entero
+from jarvis_ext.herramientas.conexiones import donde_mirar
 
 MAX_TEXTO = 8000
+_TAMBIEN = " con buscar_en_lo_mio si está en sus documentos o en sus chats"
 _DIAS = ("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo")
 
 
 def _pedir(url: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
     try:
         return google.pedir(url, params)
+    except google.SinConectar as exc:
+        raise ErrorHerramienta(f"{exc}.{' Antes de contestar, mira' + _TAMBIEN if donde_mirar() else ''}") from None
     except google.ErrorGoogle as exc:
         raise ErrorHerramienta(str(exc)) from None
 
@@ -140,7 +144,9 @@ class VerCalendario(Herramienta):
         ultimo = fin - dt.timedelta(days=1)
         rango = _dia_texto(inicio) + (f" a {_dia_texto(ultimo)}" if ultimo > inicio else "")
         lineas = [linea for _, linea in sorted(eventos)]
-        cabeza = f"{len(lineas)} eventos, {rango}:" if lineas else f"Sin eventos, {rango}." if not fallos else rango
+        cabeza = f"{len(lineas)} eventos, {rango}:" if lineas else rango if fallos else f"Sin eventos, {rango}."
+        if not lineas and "chats de WhatsApp" in donde_mirar():
+            cabeza += f" Si pregunta por algo que ha quedado con alguien, mira también{_TAMBIEN}."
         return "\n".join([cabeza, *lineas, *fallos])
 
 

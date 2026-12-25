@@ -56,7 +56,7 @@ def audios() -> list[np.ndarray]:
     piper.instalar()
     voz, azar, salida = TTSRegistry.create("piper"), np.random.default_rng(7), []
     for f in FRASES:
-        x = decode_audio(io.BytesIO(voz.synthesize(f).audio))
+        x = decode_audio(io.BytesIO(voz.synthesize(f, voice_id="natural").audio))
         salida += [x, (x + azar.normal(0, 0.1 * np.sqrt(np.mean(x ** 2)) * 3, len(x))).astype(np.float32)]
     return salida
 

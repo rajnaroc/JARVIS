@@ -13,7 +13,7 @@ import pytest
 
 from jarvis_ext import automatizacion as au
 from jarvis_ext import ejecuciones, pausa, permisos
-from jarvis_ext.config import AutomatizacionConfig, JarvisConfig
+from jarvis_ext.config import AgentesConfig, AutomatizacionConfig, JarvisConfig, PermisosConfig
 from jarvis_ext.herramientas import tareas
 from jarvis_ext.herramientas._base import ErrorHerramienta
 
@@ -31,6 +31,32 @@ class GuardiaFalsa:
             raise pausa.MotorEnPausa("JARVIS está en pausa: Franky")
 
 
+class Oficina:
+    """Los agentes nuevos (agentes/obrero.py) sin modelo ni navegador."""
+
+    def __init__(self) -> None:
+        self.cfg = JarvisConfig(agentes=AgentesConfig(max_minutos=5))
+        self.turno, self.hacer, self.vistos = threading.BoundedSemaphore(2), lambda t: resultado("hecho por el nuevo"), []
+        self.avisos, self.novedad, self.dado_por_visto = [], None, []
+
+    def vigias(self, registro):
+        return SimpleNamespace(mirar=lambda *a: self.novedad, visto=lambda *a: self.dado_por_visto.append(a))
+
+    def avisar(self, *a):
+        self.avisos.append(a)
+
+    def problema(self, de_internet=True):
+        return self.reparto.problema() if de_internet else None
+
+    def trabajar(self, ejecutor, agente, testigo):
+        self.vistos.append((agente["name"], testigo.causa, testigo.leyo_privado, testigo.queda() > 61))
+        with testigo.paso("", "Busca «botas»") as p:
+            p["bien"] = True
+        testigo.archivos.append("a.md")
+        testigo.contar("kilo")
+        return self.hacer(testigo)
+
+
 @pytest.fixture
 def entorno(tmp_path, monkeypatch):
     import openjarvis.agents.scheduler as modulo
@@ -39,14 +65,16 @@ def entorno(tmp_path, monkeypatch):
     from openjarvis.core.events import EventBus
 
     monkeypatch.setattr(modulo, "AgentScheduler", modulo.AgentScheduler)
+    monkeypatch.setattr(au.Planificador, "_aparte", lambda self, hacer: hacer())  # cada una acaba antes de seguir con el test
     for n in ("execute_tick", "_run_with_retries", "_finalize_tick", "_set_activity", "_invoke_agent"):
         monkeypatch.setattr(AgentExecutor, n, getattr(AgentExecutor, n))
     cfg = AutomatizacionConfig(espera_reintento_s=0.01, max_minutos=1)
     guardia, registro, avisos = GuardiaFalsa(), au.Registro(tmp_path / "a.db"), []
-    au.instalar(cfg, guardia, registro, avisar=lambda *a: avisos.append(a))
+    oficina = Oficina()
+    au.instalar(cfg, guardia, registro, avisar=lambda *a: avisos.append(a), oficina=oficina)
     gestor, bus = AgentManager(tmp_path / "agentes.db"), EventBus()
     ejecutor = AgentExecutor(gestor, bus)
-    e = SimpleNamespace(cfg=cfg, guardia=guardia, registro=registro, avisos=avisos, gestor=gestor, ejecutor=ejecutor,
+    e = SimpleNamespace(cfg=cfg, guardia=guardia, registro=registro, avisos=avisos, gestor=gestor, ejecutor=ejecutor, oficina=oficina,
                         plan=modulo.AgentScheduler(gestor, ejecutor, event_bus=bus), llamadas=0)
     e.plan.cada_s = 0.0
 
@@ -240,6 +268,171 @@ def test_un_reintento_no_pierde_el_mensaje_del_usuario(entorno) -> None:
     assert vistos == [1, 1]
 
 
+# --- los agentes nuevos -----------------------------------------------------
+
+def test_el_nuevo_lo_hace_la_oficina_y_queda_el_detalle(entorno) -> None:
+    id_ = entorno.crear(cerebro="internet")
+    entorno.oficina.hacer = lambda t: resultado("x" * 5000)
+    vencer(entorno, id_)
+    assert entorno.llamadas == 0 and entorno.oficina.vistos == [("tarea", "", False, True)]
+    [d] = entorno.registro.con_detalle(id_)
+    assert d["detalle"] == "x" * 5000 and d["estado"] == "bien" and d["programada"] and d["archivos"] == ["a.md"] and d["modelos"] == {"kilo": 1}
+    assert [(p["texto"], p["bien"]) for p in d["pasos"]] == [("Busca «botas»", True)]
+    assert len(entorno.registro.ultimas()[0]["detalle"]) == 2000
+
+
+def test_el_de_internet_no_espera_a_la_pausa_y_el_del_pc_si(entorno) -> None:
+    entorno.guardia.pausada = True
+    vencer(entorno, entorno.crear(cerebro="internet"))
+    vencer(entorno, entorno.crear(cerebro="pc"))
+    assert estados(entorno) == ["bien"]
+    entorno.guardia.pausada = False
+    entorno.plan._check_due_agents()
+    assert estados(entorno) == ["bien", "bien"] and len(entorno.oficina.vistos) == 2
+
+
+def test_el_de_internet_no_espera_a_que_acabe_el_del_pc(entorno) -> None:
+    a = entorno.crear()
+    h = en_marcha(entorno, a)
+    esperar(lambda: entorno.llamadas == 1)
+    vencer(entorno, entorno.crear(cerebro="internet"))
+    assert estados(entorno) == ["bien", "en marcha"] and h.is_alive()
+    ejecuciones.cancelar(a)
+    h.join(5)
+
+
+def test_sin_novedad_no_avisa(entorno) -> None:
+    id_ = entorno.crear(cerebro="internet")
+    entorno.oficina.hacer = lambda t: resultado("**SIN NOVEDAD.**")
+    vencer(entorno, id_)
+    assert estados(entorno) == ["igual"] and entorno.avisos == [] and entorno.registro.fallos(id_) == 0
+
+
+def test_lanzarlo_ahora(entorno, monkeypatch) -> None:
+    id_ = entorno.crear("manual", "", cerebro="internet")
+    entorno.plan.lanzar(id_)
+    assert estados(entorno) == ["bien"] and entorno.avisos == []  # lo estás viendo
+    monkeypatch.setattr(au, "LARGA_S", -1)
+    entorno.plan.lanzar(id_)
+    assert entorno.avisos == [("tarea", "hecho por el nuevo")]  # ha tardado: puede que estés en otra cosa
+    entorno.plan.lanzar(id_, "Ha aparecido luz.pdf", programada=True)
+    assert entorno.oficina.vistos[-1][1] == "Ha aparecido luz.pdf" and entorno.registro.con_detalle(id_)[0]["causa"] == "Ha aparecido luz.pdf"
+    entorno.plan.lanzar(id_)
+    assert entorno.oficina.vistos[-1][1] == ""  # no se queda con la causa de antes
+    entorno.gestor.start_tick(id_)
+    with pytest.raises(ValueError):
+        entorno.plan.lanzar(id_)
+
+
+def test_lo_privado_que_leyo_se_recuerda(entorno) -> None:
+    id_ = entorno.crear("manual", "", cerebro="internet")
+    entorno.oficina.hacer = lambda t: setattr(t, "leyo_privado", True) or resultado("x")
+    entorno.plan.lanzar(id_)
+    entorno.plan.lanzar(id_)
+    assert [v[2] for v in entorno.oficina.vistos] == [False, True]
+
+
+def vigilante(entorno, cerebro="internet", **k):
+    entorno.oficina.novedad = SimpleNamespace(causa="Ha aparecido luz.pdf")
+    return entorno.crear("carpeta", "C:/Descargas", cerebro=cerebro, **k)
+
+
+def test_el_que_vigila_trabaja_solo_si_hay_algo_nuevo(entorno) -> None:
+    id_ = vigilante(entorno)
+    novedad, entorno.oficina.novedad = entorno.oficina.novedad, None
+    vencer(entorno, id_)
+    assert estados(entorno) == [] and entorno.plan.siguiente(id_) - time.time() < 20
+    entorno.oficina.novedad = novedad
+    entorno.oficina.hacer = lambda t: t.movidos.append("C:/Descargas/2026 luz.pdf") or resultado("Archivada")
+    vencer(entorno, id_)
+    assert estados(entorno) == ["bien"] and entorno.oficina.vistos[0][1] == "Ha aparecido luz.pdf" and entorno.avisos == [("tarea", "Archivada")]
+    assert entorno.oficina.dado_por_visto == [(id_, "carpeta", "C:/Descargas", novedad, ["a.md", "C:/Descargas/2026 luz.pdf"])]
+
+
+def test_lo_nuevo_sigue_pendiente_si_falla_y_no_insiste_enseguida(entorno) -> None:
+    id_ = vigilante(entorno)
+
+    def falla(_):
+        raise PermissionError("no")
+
+    entorno.oficina.hacer = falla
+    vencer(entorno, id_)
+    assert estados(entorno) == ["error"] and entorno.oficina.dado_por_visto == [] and entorno.plan.siguiente(id_) - time.time() > 590
+    vencer(entorno, id_)
+    vencer(entorno, id_)
+    assert entorno.gestor.get_agent(id_)["status"] == "needs_attention"
+
+
+def test_el_que_vigila_con_el_modelo_del_pc_espera_a_la_pausa(entorno) -> None:
+    id_ = vigilante(entorno, "pc")
+    entorno.guardia.pausada = True
+    vencer(entorno, id_)
+    assert estados(entorno) == []
+    entorno.guardia.pausada = False
+    entorno.plan._check_due_agents()
+    assert estados(entorno) == ["bien"]
+
+
+def test_vigilando_no_trabaja_sin_fin(entorno, monkeypatch) -> None:
+    monkeypatch.setattr(au.vigias, "MAX_DIA", 3)
+    id_ = vigilante(entorno)
+    for _ in range(6):
+        vencer(entorno, id_)
+    assert estados(entorno) == ["bien"] * 3 and len(entorno.oficina.avisos) == 1 and "3 veces" in entorno.oficina.avisos[0][1]
+
+
+def test_cada_cuanto_se_mira_una_pagina(entorno) -> None:
+    ids = {c: entorno.crear("web", "https://a.example", cerebro="internet", cada_s=c) for c in (1, 7200, None, "x")}
+    entorno.plan.repasar()
+    assert all(entorno.plan.siguiente(id_) <= time.time() for id_ in ids.values())  # la primera vez, ya: para saber cómo está
+    for c, id_ in ids.items():
+        vencer(entorno, id_)
+        assert round(entorno.plan.siguiente(id_) - time.time(), -1) == {1: 900, 7200: 7200}.get(c, 3600)
+    entorno.registro.poner_vigia(ids[7200], "web|https://a.example", {})
+    entorno.plan.register_agent(ids[7200])  # otro arranque
+    assert entorno.plan.siguiente(ids[7200]) - time.time() > 7000
+
+
+def test_uno_de_los_de_antes_no_vigila_nada(entorno) -> None:
+    id_ = entorno.crear("carpeta", "C:/Descargas")
+    entorno.plan.repasar()
+    assert entorno.plan.siguiente(id_) is None
+
+
+def test_borrar_el_historial_de_uno(entorno) -> None:
+    a, b = entorno.crear(cerebro="internet"), entorno.crear(cerebro="internet")
+    entorno.plan.lanzar(a)
+    entorno.plan.lanzar(b)
+    entorno.registro.olvidar(a)
+    assert entorno.registro.con_detalle(a) == [] and len(entorno.registro.con_detalle(b)) == 1 and len(entorno.registro.ultimas()) == 1
+
+
+def test_cada_una_en_su_hilo_y_al_cerrar_se_apuntan(entorno, monkeypatch) -> None:
+    monkeypatch.undo()
+    a, b = entorno.crear(cerebro="internet"), entorno.crear(cerebro="internet")
+    juntas = threading.Barrier(2, timeout=5)
+
+    def sin_fin(t):
+        juntas.wait()
+        while True:
+            t.dormir(1)
+
+    entorno.oficina.hacer = sin_fin
+    au.instalar(entorno.cfg, entorno.guardia, entorno.registro, avisar=lambda *a: None, oficina=entorno.oficina)
+    try:
+        entorno.plan.lanzar(a)
+        entorno.plan.lanzar(b)
+        esperar(lambda: juntas.broken or len(entorno.oficina.vistos) == 2)
+        time.sleep(0.2)
+        entorno.plan.stop(timeout=5)
+        assert estados(entorno) == ["cancelada", "cancelada"]
+    finally:
+        from openjarvis.agents.executor import AgentExecutor
+
+        for n in ("execute_tick", "_run_with_retries", "_finalize_tick", "_set_activity"):
+            setattr(AgentExecutor, n, getattr(AgentExecutor, n)._jarvis_original)
+
+
 # --- cancelar y límites -----------------------------------------------------
 
 def en_marcha(entorno, id_):
@@ -387,18 +580,35 @@ def test_no_adivina(texto) -> None:
         tareas.interpretar(texto, AHORA)
 
 
-def test_programar_listar_y_borrar(entorno) -> None:
+def test_programar_listar_y_borrar(entorno, tmp_path) -> None:
     assert "en marcha" in tareas.ListarTareas().execute().content  # sin servidor lo dice, no finge
+    docs = tmp_path / "Docs"
+    docs.mkdir()
+    entorno.oficina.cfg = JarvisConfig(permisos=PermisosConfig(rutas_lectura=[str(docs)], rutas_escritura=[str(docs)]), agentes=AgentesConfig(carpeta=str(docs / "J")))
     entorno.plan.start()
-    r = tareas.ProgramarTarea().execute(nombre="Agua", que_hacer="Recuérdale beber agua", cuando="cada 1 h")
+    r = tareas.ProgramarTarea().execute(nombre="Tiempo", que_hacer="Mira qué tiempo hará", cuando="diario 08:00", solo_internet=True)
     assert r.success, r.content
-    agente = entorno.gestor.list_agents()[0]
-    assert not permisos.GESTION_TAREAS & set(agente["config"]["tools"])
-    assert "Agua: próxima" in tareas.ListarTareas().execute().content
-    assert not tareas.ProgramarTarea().execute(nombre="x", que_hacer="y", cuando="cada 1 min").success
+    r = tareas.ProgramarTarea().execute(nombre="Correo", que_hacer="Resume mi correo", cuando="cada 1 h")  # no dice con qué: el del PC
+    assert r.success, r.content
+    config = {a["name"]: a["config"] for a in entorno.gestor.list_agents()}
+    assert (config["Tiempo"]["cerebro"], config["Tiempo"]["usa"], config["Tiempo"]["carpetas"]) == ("internet", ["web"], [])
+    assert (config["Correo"]["cerebro"], config["Correo"]["usa"], config["Correo"]["carpetas"]) == ("pc", ["correo", "web"], [str(docs)])
+    entorno.gestor.create_agent("Ojo", "orchestrator", {"cerebro": "internet", "instruction": "x", "schedule_type": "web", "schedule_value": "https://a.example/"})
+    lista = tareas.ListarTareas().execute().content
+    assert "Tiempo: próxima" in lista and "Ojo: vigila la página https://a.example/" in lista
+    r = tareas.ProgramarTarea().execute(nombre="x", que_hacer="y", cuando="cada 1 min")
+    assert not r.success and "El intervalo mínimo" in r.content
     assert not tareas.CancelarTarea().execute(nombre="otra").success
-    assert tareas.CancelarTarea().execute(nombre="agua").success
-    assert entorno.gestor.list_agents() == []
+    entorno.plan.lanzar(next(a["id"] for a in entorno.gestor.list_agents() if a["name"] == "Correo"))
+    assert entorno.registro.ultimas()
+    assert tareas.CancelarTarea().execute(nombre="correo").success
+    assert {a["name"] for a in entorno.gestor.list_agents()} == {"Tiempo", "Ojo"} and entorno.registro.ultimas() == []
+
+
+@pytest.mark.parametrize(("dice", "internet"), [(True, True), ("true", True), ("Sí", True), (False, False), ("false", False), (None, False), ("quizá", False)])
+def test_al_programar_dice_quien_lo_vera(dice, internet) -> None:
+    texto = permisos.describir("programar_tarea", {"nombre": "a", "cuando": "diario 08:00", "que_hacer": "b", "solo_internet": dice})
+    assert ("modelos gratis de Internet" in texto) is internet and ("modelo de tu PC" in texto) is not internet
 
 
 def test_al_arrancar_lo_que_quedo_a_medias_sale_como_interrumpido(tmp_path) -> None:

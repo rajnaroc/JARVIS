@@ -25,11 +25,11 @@ Abrir `http://localhost:8000`. Solo responde en este ordenador.
 | Chat | Conversación con la respuesta según se escribe, lista de conversaciones y panel «Equipo» a la derecha |
 | Equipo | CPU, RAM, gráfica, VRAM, temperatura, discos y modelo en memoria, cada 2 s. Avisa si JARVIS está en pausa |
 | Memoria | Lo que ha aprendido de ti. Cada recuerdo se puede borrar |
-| Agentes | Crear, lanzar, programar y borrar agentes |
+| Agentes | Crear, lanzar, programar, cambiar y borrar agentes, y ver qué han hecho ([agentes.md](agentes.md)) |
 | Actividad | Cada herramienta que ha usado o intentado usar, y si la permitiste |
-| Conexiones | Fuentes externas (correo, calendario, carpetas) |
+| Conexiones | Lo que puede mirar cuando le preguntas: el tiempo, noticias, documentos, WhatsApp, correo… ([conexiones.md](conexiones.md)) |
 | Registros | Detalle técnico de la sesión |
-| Ajustes | Aspecto, conexión, modelos, voz y datos |
+| Ajustes | Aspecto, conexión, modelos, voz (con cuál habla, `fase6-voz.md` §11) y datos |
 
 **Permisos:** cuando JARVIS necesita un sí, el aviso se abre solo arriba a la derecha y el título de la pestaña
 cambia. Tienes 180 s; si no contestas, no se hace.
@@ -58,7 +58,7 @@ Web, en `parches/0002-web-jarvis.patch`:
 - Páginas nuevas Equipo, Memoria y Actividad; panel lateral con datos reales.
 - Quitado: sorteo «Win a Mac mini», envío de datos de ahorro a un servidor externo, invitación a la analítica y
   páginas de demostración. La analítica está desactivada en el servidor.
-- La pestaña «Mensajería» ya no crea un agente al abrirla: ahora hay un botón.
+- La página «Conexiones» se rehízo el 25-dic-2026 y ya no tiene la pestaña «Mensajería» ([conexiones.md](conexiones.md) §3).
 - El micrófono solo aparece si hay reconocimiento de voz configurado (fase 6).
 
 ## 3. Compilar
@@ -100,11 +100,9 @@ Después de cambiar la web hay que rehacer el parche 0002: las órdenes están e
 
 ## 5. Límites conocidos
 
-- Siguen en inglés los nombres internos de las herramientas (`file_read`…), los botones de otras webs (Slack,
-  Google…) que se citan en los pasos, y los errores que devuelven OpenJarvis o Windows tal cual.
-- Las instrucciones de conexión se han traducido, pero no se ha conectado ninguna fuente para comprobarlas.
-- Sin probar: conectar una fuente de Conexiones, crear y lanzar un agente desde la web (por la API sí, fase 4) y
-  descargar o borrar modelos desde el selector.
+- Siguen en inglés los nombres internos de las herramientas (`file_read`…), los botones de otras webs (GitHub,
+  Notion…) que se citan en los pasos, y los errores que devuelven OpenJarvis o Windows tal cual.
+- Sin probar: descargar o borrar modelos desde el selector.
 - Las conversaciones se guardan en el navegador, no en el servidor: desde otro navegador no se ven. La
   aplicación de escritorio tiene su propio perfil: no comparte conversaciones con la web abierta en Edge.
 - La política de seguridad del servidor bloquea una fuente y una textura incrustadas. Solo afecta al aspecto.

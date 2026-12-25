@@ -1,7 +1,8 @@
 """Voz de JARVIS en el servidor: Piper como motor de OpenJarvis y Whisper en español.
 
 Piper va en la CPU y en local. Se registra como un motor más de OpenJarvis (TTSRegistry), así que
-lo usan sus rutas de siempre: /v1/speech/synthesize y /v1/speech/tts/health.
+lo usan sus rutas de siempre: /v1/speech/synthesize y /v1/speech/tts/health. Lo que dice sale con el
+timbre elegido en Ajustes (timbre.py); para oír otro sin elegirlo, su nombre vale como `voice_id`.
 """
 
 from __future__ import annotations
@@ -15,6 +16,8 @@ from pathlib import Path
 from typing import Any
 
 from openjarvis.speech.tts import TTSBackend, TTSResult
+
+from jarvis_ext import timbre
 
 VOZ_POR_DEFECTO = "es_ES-davefx-medium"
 
@@ -65,15 +68,23 @@ class PiperTTS(TTSBackend):
                    output_format: str = "wav") -> TTSResult:
         from piper_tts import SynthesisConfig
 
-        nombre = voice_id or VOZ_POR_DEFECTO
+        pedido = voice_id in timbre.TIMBRES
+        t = timbre.TIMBRES[voice_id if pedido else timbre.elegido()]
+        nombre = VOZ_POR_DEFECTO if pedido or not voice_id else voice_id
         salida = io.BytesIO()
         with self._lock:
             voz = self._voz(nombre)
-            base = voz.config.length_scale or 1.0
-            ajustes = SynthesisConfig(length_scale=base / min(max(speed, 0.5), 2.0))
+            c, hz = voz.config, voz.config.sample_rate
+            ajustes = SynthesisConfig(
+                length_scale=(c.length_scale or 1.0) * timbre.factor(t) / t.ritmo / min(max(speed, 0.5), 2.0),
+                noise_scale=c.noise_scale * t.variedad, noise_w_scale=c.noise_w_scale * t.variedad)
             with wave.open(salida, "wb") as w:
-                voz.synthesize_wav(texto_hablado(text) or ".", w, syn_config=ajustes)
-                muestras, hz = w.getnframes(), w.getframerate()
+                w.setnchannels(1)
+                w.setsampwidth(2)
+                w.setframerate(hz)
+                for frase in voz.synthesize(texto_hablado(text) or ".", ajustes):  # de una en una: leer algo largo no llena la memoria
+                    w.writeframes(timbre.aplicar(frase.audio_int16_array, hz, t).tobytes())
+                muestras = w.getnframes()
         return TTSResult(audio=salida.getvalue(), format="wav", duration_seconds=muestras / hz,
                          voice_id=nombre, sample_rate=hz)
 

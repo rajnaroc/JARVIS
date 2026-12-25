@@ -16,7 +16,7 @@ RAIZ_POR_DEFECTO = Path(__file__).resolve().parents[3]
 
 
 SECCIONES = ("pausa", "permisos", "voz", "automatizacion", "copias", "nube", "freellmapi", "bandeja",
-             "imagenes", "programar")
+             "imagenes", "programar", "agentes")
 
 
 def raiz() -> Path:
@@ -173,6 +173,27 @@ class ProgramarConfig:
 
 
 @dataclass(slots=True)
+class AgentesConfig:
+    """Los agentes de la página «Agentes» (ver agentes/)."""
+
+    # cada agente guarda lo que hace en una carpeta suya de aquí dentro, sin preguntar. Tiene que estar en rutas_escritura
+    carpeta: str = ""
+    # modelos gratis por orden: si uno no puede o se queda sin cupo, el siguiente. Necesitan [freellmapi] activa y su clave.
+    # Vacía: los agentes solo usan el modelo de este PC
+    modelos: list[str] = field(default_factory=lambda: ["auto"])
+    # límites cada vez que trabaja un agente, sin contar lo que se espera a que contestes o a que vuelva el cupo gratis
+    max_minutos: float = 20
+    max_peticiones: int = 60
+    # peticiones al día entre todos
+    max_dia: int = 500
+    # cuántos con modelos gratis trabajan a la vez. Los del modelo de este PC, siempre de uno en uno
+    a_la_vez: int = 2
+    # segundos que espera tu sí, y que espera a que vuelva el cupo gratis
+    espera_permiso_s: float = 1800
+    espera_cupo_s: float = 1800
+
+
+@dataclass(slots=True)
 class JarvisConfig:
     pausa: PausaConfig = field(default_factory=PausaConfig)
     permisos: PermisosConfig = field(default_factory=PermisosConfig)
@@ -184,6 +205,7 @@ class JarvisConfig:
     bandeja: BandejaConfig = field(default_factory=BandejaConfig)
     imagenes: ImagenesConfig = field(default_factory=ImagenesConfig)
     programar: ProgramarConfig = field(default_factory=ProgramarConfig)
+    agentes: AgentesConfig = field(default_factory=AgentesConfig)
 
     @property
     def fichero_pausa_manual(self) -> Path:
@@ -221,4 +243,7 @@ def cargar(ruta: Path | None = None) -> JarvisConfig:
     p = cfg.programar
     if p.activo and not (p.carpeta and p.modelos and p.max_minutos > 0 and p.max_peticiones >= 1 and p.max_dia >= 1):
         raise ValueError(f"{ruta}: [programar] necesita carpeta, modelos y límites mayores que cero")
+    g = cfg.agentes
+    if not (g.max_minutos > 0 and g.max_peticiones >= 5 and g.max_dia >= 1 and g.a_la_vez >= 1):
+        raise ValueError(f"{ruta}: [agentes] max_minutos > 0, max_peticiones >= 5, max_dia y a_la_vez >= 1")
     return cfg

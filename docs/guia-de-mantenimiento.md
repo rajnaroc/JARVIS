@@ -23,11 +23,12 @@ Las órdenes se escriben en PowerShell, en la carpeta de JARVIS. `jarvisx` es
 Se hace una al día, al abrir JARVIS o con él en marcha, en `D:\Copias\JARVIS`. Se guardan las 14 últimas. Cada una se comprueba
 antes de darla por buena.
 
-- **Dentro:** memoria, tareas, recordatorios, registro, identidad, configuración, conversaciones de la ventana y el código con
-  su historial.
+- **Dentro:** memoria, tareas, recordatorios, registro, identidad, configuración, lo leído en «Conexiones», la voz elegida,
+  conversaciones de la ventana y el código con su historial.
 - **Fuera:** modelo y voces (se descargan), móviles vinculados y sus avisos (hay que vincularlos otra vez), fotos y capturas del
   chat, las conversaciones hechas desde el móvil, que están en el móvil, y los encargos de «Programar» con sus copias para
-  deshacer. Tampoco van los proyectos: no son de JARVIS, así que guárdalos tú.
+  deshacer. Tampoco van los proyectos ni los documentos que hacen los agentes (`Documentos\JARVIS`): guárdalos tú. Las claves de
+  Google, GitHub, Notion y los modelos de Internet están en Windows y hay que volver a ponerlas.
 - No van cifradas: quien abra ese disco puede leerlas.
 
 Restaurar pide que JARVIS esté cerrado y guarda antes lo que hay, en un archivo `antes-de-restaurar-…zip`. Esos no se
@@ -60,7 +61,7 @@ Hacen falta Windows 10 u 11, unos 20 GB libres y una gráfica de 8 GB para el mo
 
 ## Cambiar algo
 
-- **Permisos, carpetas, pausa, voz, atajos, imágenes, copias, programar:** `config\jarvis.toml`. Reinicia JARVIS («Cerrar JARVIS del
+- **Permisos, carpetas, pausa, voz, atajos, imágenes, copias, programar, agentes:** `config\jarvis.toml`. Reinicia JARVIS («Cerrar JARVIS del
   todo» en el menú del icono, y ábrelo otra vez).
 - **Modelo o servidor:** `config\config.toml`, y después `jarvisx instalar`.
 - **Web:** en `OpenJarvis\frontend`, y después `scripts\compilar_web.ps1`. Guarda el cambio
@@ -108,10 +109,16 @@ cd ..
 | El móvil no recibe los avisos | La dirección tiene que empezar por `https`. En Ajustes, en ese móvil, «Probar» |
 | Ctrl+Alt+K dice que no ve ningún texto | Ese programa no deja copiar, o se ejecuta como administrador |
 | Ctrl+Alt+J no hace nada | Que el icono esté junto al reloj. Si otro programa usa el atajo, cámbialo en `[bandeja]`. Lo que pasa queda en `bandeja.log` |
-| Dice que el permiso de Google ha caducado | `jarvisx google conectar`. Si pasa cada 7 días, la aplicación sigue «En pruebas»: [guía](google.md), paso 4 |
+| Dice que el permiso de Google ha caducado | Vuelve a conectarlo en «Conexiones». Si pasa cada 7 días, la aplicación sigue «En pruebas»: [guía](google.md), paso 4 |
+| Una conexión dice «No se pone al día» | El motivo está debajo de su nombre. Si es la clave, ábrela y pon otra ahí mismo |
+| No encuentra algo que está en tus documentos | Que su carpeta esté en «Conexiones» y que no sea un PDF escaneado. Los límites: [conexiones.md](conexiones.md) §2 |
 | «Programar» dice que falta OpenCode | Repite `scripts\instalar.ps1` |
 | «Programar» dice que FreeLLMAPI no está abierto o que falta su clave | [freellmapi.md](freellmapi.md) §1 |
 | «Programar» se queda sin cupo gratis | Espera a la hora que dice y pulsa «Seguir». Los topes: [programar.md](programar.md) §2 |
+| Un agente dice que FreeLLMAPI no está abierto o que falta su clave | [freellmapi.md](freellmapi.md) §1. O cámbialo al modelo de tu PC |
+| Un agente se queda sin cupo gratis | Dice a qué hora vuelve. Los topes: [agentes.md](agentes.md) §2 |
+| Un agente no puede leer una web | Hay webs que no dejan entrar a programas. No se intenta saltar |
+| Un agente no guarda porque el archivo está abierto | Ciérralo en Excel o Word y pulsa «Trabajar ahora» |
 | No hay copias nuevas | Que exista el disco D:. El motivo queda en `servidor.log` |
 
 ## Quitar JARVIS

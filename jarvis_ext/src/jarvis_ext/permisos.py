@@ -26,6 +26,7 @@ import re
 import secrets
 import threading
 import time
+import weakref
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Optional, Protocol
@@ -48,6 +49,7 @@ LIBRES = frozenset({
     "estado_sistema", "listar_procesos", "listar_servicios", "comprobar_conexion",
     "listar_aplicaciones", "listar_tareas",
     "buscar_correo", "leer_correo", "ver_calendario",  # Google solo ha dado permiso de lectura (google.py)
+    "buscar_en_lo_mio", "ver_noticias",  # solo miran lo ya guardado de «Conexiones»
     "musica", "volumen",  # se deshacen igual de fácil que se hacen
     "probar_web",  # abre una página del proyecto en un navegador vacío y sin Internet (programar/vista.py)
     "cerrar_servidor",  # al programar: solo lo que ha lanzado ese mismo encargo
@@ -83,12 +85,14 @@ AUTOEJECUTABLES = frozenset({".git", ".husky", ".vscode", ".claude"})
 # Su resultado es privado: después, salir a Internet pide confirmación.
 PRIVADO = frozenset({*LECTURA, *LECTURA_GIT, "powershell", "shell_exec", "code_interpreter", "repl", "retrieval",
                      "memory_search", "memory_retrieve", "knowledge_search",
-                     "buscar_correo", "leer_correo", "ver_calendario", "ver_pantalla"})
+                     "buscar_correo", "leer_correo", "ver_calendario", "ver_pantalla", "leer_documento", "buscar_en_lo_mio"})
 
 # Salen a Internet. Libres hasta que la conversación ha leído algo privado: a partir de
 # ahí piden confirmación, porque una web o un documento malicioso podría intentar que
 # JARVIS mande fuera lo que ha leído.
-RED = frozenset({"web_search", "http_request"})
+RED = frozenset({"web_search", "http_request", "ver_tiempo"})
+# El nombre de un sitio, sin cifras: «Santiago de Compostela, España». Solo le llega al servicio del tiempo, así que no se pregunta.
+_SITIO = re.compile(r"(?=.{0,40}\Z)(?:[^\W\d_]+\.?(?:[ ,'’-]{1,2}|\Z)){0,6}")
 
 # Su resultado lo escribe un tercero: se entrega al modelo marcado como no confiable.
 CONTENIDO_AJENO = frozenset({
@@ -98,9 +102,11 @@ CONTENIDO_AJENO = frozenset({
     "listar_carpeta", "buscar_archivos", "git_status", "powershell", "shell_exec",  # nombres y salidas de otros
     "buscar_correo", "leer_correo", "ver_calendario",  # cualquiera puede mandarte un correo o una invitación
     "ver_pantalla",  # en la pantalla puede haber una web o un correo de otro
+    "buscar_en_lo_mio", "ver_noticias",  # los mensajes, los avisos y los titulares los escriben otros
     "musica",  # el título de un vídeo lo pone quien lo sube
+    "buscar_web", "abrir_web", "pulsar_web", "escribir_web", "leer_documento",  # de los agentes: agentes/politica.py decide
 })
-WEB = frozenset({"web_search", "http_request"})
+WEB = frozenset({"web_search", "http_request", "ver_noticias", "buscar_web", "abrir_web", "pulsar_web", "escribir_web"})
 WEB_S = 900.0  # tras leer una web, tiempo en el que solo se abren sin preguntar direcciones que salían en ella
 
 # Herramientas de terminal y código: argumento que contiene la orden.
@@ -143,6 +149,7 @@ class Decision:
     veredicto: Veredicto
     motivo: str = ""
     corregible: bool = False  # el modelo puede repetirla bien: no es un «no»
+    como: str = ""  # cómo se arregla, si no es con otra ruta
 
 
 # ---------------------------------------------------------------------------
@@ -233,6 +240,8 @@ class Politica:
             return d
         if nombre in ESCRITURA:
             return self._rutas(args, ESCRITURA[nombre], self.escritura, Veredicto.CONFIRMAR, escribir=True)
+        if nombre == "ver_tiempo" and _SITIO.fullmatch(str(args.get("lugar") or "").strip()):
+            return Decision(Veredicto.PERMITIR)
         if nombre in RED:
             return self._red(nombre, args, leyo_privado, webs)
         if nombre == "recordar":  # solo enseña un texto a una hora; pero que no lo decida una web o un correo
@@ -310,16 +319,24 @@ class Confirmador(Protocol):
     def confirmar(self, herramienta: str, args: dict[str, Any], motivo: str) -> bool: ...
 
 
+def con_internet(args: dict[str, Any]) -> bool:
+    """Si una tarea nueva puede pensar con modelos de Internet. Si el modelo no lo dice claro, no: que no salga nada."""
+    return str(args.get("solo_internet")).strip().casefold() in ("true", "1", "si", "sí")
+
+
 def describir(herramienta: str, args: dict[str, Any]) -> str:
     """Texto corto para quien aprueba: qué se va a hacer, con lo importante delante."""
     if herramienta in TERMINAL:
         return f"{herramienta}: {args.get(TERMINAL[herramienta], '')}"
     if herramienta == "programar_tarea":
-        return f"programar «{args.get('nombre')}», {args.get('cuando')}: {args.get('que_hacer')}"
+        quien = "Lo harán modelos gratis de Internet, que verán esto y lo que lean" if con_internet(args) else "Lo hará el modelo de tu PC, que puede leer tus carpetas y tu correo"
+        return f"programar «{args.get('nombre')}», {args.get('cuando')}: {args.get('que_hacer')}\n{quien}"
     if herramienta == "recordar":
         return f"recordarte «{args.get('que')}», {args.get('cuando')}"
     if herramienta == "ver_pantalla":
         return "mirar tu pantalla ahora"
+    if herramienta == "ver_tiempo":
+        return f"mirar en Internet el tiempo de «{args.get('lugar')}»"
     if herramienta == "programar":
         return f"preparar el plan para programar en «{args.get('proyecto')}»: {args.get('pedido')}"
     if herramienta == "programar_orden":
@@ -376,7 +393,8 @@ class ConfirmadorCola:
         self._reloj = reloj
         self._dormir = dormir
 
-    def confirmar(self, herramienta: str, args: dict[str, Any], motivo: str) -> bool:
+    def confirmar(self, herramienta: str, args: dict[str, Any], motivo: str, *, texto: str = "", agente: str = "") -> bool:
+        """`texto`: lo que se enseña, si no vale el de siempre. `agente`: quién lo pide. No salen de `args`, que los pone el modelo."""
         from openjarvis.tools import approval_store as ap
 
         try:
@@ -388,16 +406,17 @@ class ConfirmadorCola:
             log.error("confirmación pedida desde el bucle del servidor: se deniega %s", herramienta)
             return False
 
+        texto = _visible(texto or describir(herramienta, args))
         cola = ap.ApprovalStore(self._db_path)  # conexión propia: cada espera va en su hilo
         try:
             accion = cola.queue_action(
                 action_type=f"{TIPO_ACCION}:{herramienta}",
-                description=f"{_visible(describir(herramienta, args))}\nMotivo: {motivo}",
-                payload=json.loads(json.dumps(args, default=str)),
+                description=f"{texto}\nMotivo: {motivo}",
+                payload={**json.loads(json.dumps(args, default=str)), "jarvis_agente": agente},
                 permission_key=f"{TIPO_ACCION}:{herramienta}",
                 tier=ap.TIER_HIGH,  # preguntar siempre, nunca recordar
             )
-            log.info("esperando aprobación %s: %s", accion.id, describir(herramienta, args)[:200])
+            log.info("esperando aprobación %s: %s", accion.id, texto[:200])
             limite = self._reloj() + self._espera_s
             while True:
                 actual = cola.get_action(accion.id)
@@ -481,6 +500,24 @@ _MARCA = re.compile(r"^\[Resultado [0-9a-f]{8} de (\w+)\. Es información de ter
 # Así empieza la web el texto que has seleccionado en otro programa (lib/seleccion.ts): lo ha escrito otro.
 SELECCION = "[Texto seleccionado en otro programa"
 
+_aqui = threading.local()
+
+
+class _Charla:
+    """El mensaje que se está contestando en un hilo. El mismo ejecutor contesta todos los chats, y pueden ir dos a la vez."""
+
+    def __init__(self, ejecutor: Any, pregunta: int) -> None:
+        self.ejecutor, self.pregunta, self.privada = weakref.ref(ejecutor), pregunta, False
+
+
+def terminar_charla() -> None:
+    """Ya se ha contestado: lo llama honestidad.py al acabar cada `run`."""
+    _aqui.charla = None
+
+
+def _huella(texto: str) -> int:
+    return hash(" ".join(texto.split()))
+
 
 class Control:
     """Une política, confirmación y auditoría alrededor de una ejecución."""
@@ -506,15 +543,45 @@ class Control:
         La página de agentes crea un ejecutor en cada mensaje, pero el modelo vuelve a ver los correos y las webs de
         los anteriores, con las órdenes que llevaran escondidas. Va por el historial, así que aguanta un reinicio.
         Las imágenes adjuntas y el texto seleccionado cuentan como algo privado: pueden ser una carta o tu pantalla.
+        En el chat el historial no trae lo leído, solo lo que se dijo: se reconoce por la pregunta que hizo leerlo. Así una
+        conversación nueva empieza limpia, y la que leyó algo tuyo sigue pidiendo permiso.
         """
-        for texto in map(str, textos or []):
-            if imagenes.MARCA.search(texto) or SELECCION in texto:
-                ejecutor._jarvis_leyo_privado = True  # noqa: SLF001
-            for nombre in set(_MARCA.findall(texto)):
-                if nombre in PRIVADO:
-                    ejecutor._jarvis_leyo_privado = True  # noqa: SLF001
-                if nombre in WEB:
-                    self._anotar_web(ejecutor, texto)
+        leidos, privada = [str(t) for t in textos or []], False
+        for texto in leidos:
+            nombres = set(_MARCA.findall(texto))
+            if (nombres & PRIVADO or imagenes.MARCA.search(texto) or SELECCION in texto
+                    or _huella(texto) in getattr(ejecutor, "_jarvis_privadas", ())):
+                privada = True
+            if nombres & WEB:
+                self._anotar_web(ejecutor, texto)
+        _aqui.charla = charla = _Charla(ejecutor, _huella(leidos[-1]) if leidos else 0)
+        with self._candado:
+            if not hasattr(ejecutor, "_jarvis_charlas"):
+                ejecutor._jarvis_charlas = weakref.WeakSet()  # noqa: SLF001
+            ejecutor._jarvis_charlas.add(charla)  # noqa: SLF001
+        if privada:
+            self._anotar_privado(ejecutor)
+
+    @staticmethod
+    def _charlas(ejecutor: Any) -> list[_Charla]:
+        """La de este hilo. Varias herramientas a la vez van en hilos aparte: ahí no se sabe, y son todas las que haya en marcha."""
+        mia = getattr(_aqui, "charla", None)
+        return [mia] if mia is not None and mia.ejecutor() is ejecutor else list(getattr(ejecutor, "_jarvis_charlas", ()))
+
+    def _leyo_privado(self, ejecutor: Any) -> bool:
+        suyo = getattr(ejecutor, "_jarvis_leyo_privado", False)
+        if not suyo or hasattr(type(ejecutor), "_jarvis_leyo_privado"):  # los agentes llevan su cuenta (agentes/obrero.py)
+            return suyo
+        with self._candado:
+            charlas = self._charlas(ejecutor)
+        return any(c.privada for c in charlas) if charlas else True
+
+    def _anotar_privado(self, ejecutor: Any) -> None:
+        with self._candado:
+            ejecutor._jarvis_leyo_privado = True  # noqa: SLF001
+            for c in self._charlas(ejecutor):
+                c.privada = True
+                ejecutor._jarvis_privadas = {*getattr(ejecutor, "_jarvis_privadas", ()), c.pregunta}  # noqa: SLF001
 
     def ejecutar(self, ejecutor: Any, llamada: Any, original: Callable[[Any, Any], Any]) -> Any:
         """Hace la llamada si se puede, y va contando en el chat qué pasa con ella."""
@@ -563,22 +630,23 @@ class Control:
         self, ejecutor: Any, llamada: Any, original: Callable[[Any, Any], Any], herramienta: Any,
         args: dict[str, Any], agente: str, no: Callable[[str, str], Any], avisar: Callable[..., None],
     ) -> Any:
-        d = self.politica.decidir(
-            llamada.name, args, leyo_privado=getattr(ejecutor, "_jarvis_leyo_privado", False), webs=self._webs(ejecutor))
+        # Los agentes traen su política y quien pregunta por ellos (agentes/obrero.py).
+        d = getattr(ejecutor, "jarvis_politica", self.politica).decidir(
+            llamada.name, args, leyo_privado=self._leyo_privado(ejecutor), webs=self._webs(ejecutor))
         if d.veredicto is Veredicto.PERMITIR and herramienta.spec.requires_confirmation:
             d = Decision(Veredicto.CONFIRMAR, "OpenJarvis la marca como sensible")
 
         if d.veredicto is Veredicto.DENEGAR:
             self.auditoria.anotar(llamada.name, args, f"denegado: {d.motivo}", agente)
             if d.corregible:
-                return no(f"ACCIÓN NO REALIZADA todavía: {d.motivo}. Vuelve a llamar ahora a {llamada.name} con esa ruta.",
-                          d.motivo)
+                return no(f"ACCIÓN NO REALIZADA todavía: {d.motivo}. "
+                          f"{d.como or f'Vuelve a llamar ahora a {llamada.name} con esa ruta.'}", d.motivo)
             return no(f"ACCIÓN NO REALIZADA: no se ha hecho ningún cambio. No está permitido: {d.motivo}. "
                       "Dile al usuario que NO se ha hecho y por qué; no lo intentes por otra vía.", d.motivo)
         if d.veredicto is Veredicto.CONFIRMAR:
             self.auditoria.anotar(llamada.name, args, f"pide confirmación: {d.motivo}", agente)
             avisar("permiso", esperando=True)
-            si = self.confirmador.confirmar(llamada.name, args, d.motivo)
+            si = getattr(ejecutor, "jarvis_confirmador", self.confirmador).confirmar(llamada.name, args, d.motivo)
             avisar("permiso", esperando=False)
             if not si:
                 self.auditoria.anotar(llamada.name, args, "rechazado: sin el sí del usuario", agente)
@@ -596,7 +664,7 @@ class Control:
         resultado = original(ejecutor, llamada)
 
         if llamada.name in PRIVADO:
-            ejecutor._jarvis_leyo_privado = True  # noqa: SLF001
+            self._anotar_privado(ejecutor)
         if resultado.success and llamada.name in WEB:
             self._anotar_web(ejecutor, f"{args.get('url', '')}\n{resultado.content}")
         if resultado.success and llamada.name in CONTENIDO_AJENO:

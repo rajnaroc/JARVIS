@@ -21,6 +21,7 @@ herramientas = [
   "web_search", "http_request",
   "programar_tarea", "recordar", "listar_tareas", "cancelar_tarea",
   "buscar_correo", "leer_correo", "ver_calendario", "ver_pantalla",
+  "buscar_en_lo_mio", "ver_noticias", "ver_tiempo",
   "musica", "volumen", "programar",
 ]
 # Qué puede tocar JARVIS (lo aplica jarvis_ext/permisos.py; reiniciar jarvisx tras cambiarlo).
@@ -46,6 +47,7 @@ recuperar_h = 12
 avisar = true
 
 [voz]
+# Con qué voz habla JARVIS se elige en la ventana: Ajustes, Voz.
 # Conversación por micrófono: `jarvisx voz`. Dispositivos: `jarvisx voz --dispositivos` (basta parte del nombre).
 microfono = ""
 altavoz = ""
@@ -98,6 +100,22 @@ modelos = ["kilo-auto", "gemini-3.5-flash-lite", "gemini-3-flash-preview", "gemi
 max_minutos = 30
 max_peticiones = 80
 max_dia = 500
+
+[agentes]
+# Los que trabajan solos (página «Agentes»). Cada uno guarda lo que hace en una carpeta suya de aquí dentro, sin preguntar.
+# Tocar tus archivos, ejecutar órdenes o enviar algo a una web necesita siempre tu sí.
+carpeta = 'C:\Users\Usuario\Documents\JARVIS'
+# Con qué piensan los que usan Internet, por orden: si uno no puede o se queda sin cupo gratis, el siguiente. Lo que lean va
+# a la empresa que conteste, y algunas lo guardan: esos agentes no tienen tu correo ni tu calendario, y solo ven las carpetas
+# que tú les marques. Vacía ([]): solo se puede usar el modelo de este PC, que va de uno en uno y para mientras entrena
+# FrankyCoach.
+modelos = ["kilo-auto", "gemini-3-flash-preview", "gemini-3.1-flash-lite", "nemotron-3.5-lightning", "auto"]
+# Tope de cada vez que trabaja uno (sin contar lo que tardes en contestar) y del día entero entre todos.
+max_minutos = 20
+max_peticiones = 60
+max_dia = 500
+# Cuántos de los de Internet trabajan a la vez.
+a_la_vez = 2
 
 [bandeja]
 # Icono junto al reloj (jarvisx bandeja). Este atajo abre JARVIS o lo trae al frente desde cualquier programa.

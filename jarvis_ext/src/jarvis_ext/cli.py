@@ -76,6 +76,8 @@ def preparar(cfg: jconfig.JarvisConfig | None = None, *, servidor: bool = False)
         from openjarvis.core.paths import get_config_dir
 
         from jarvis_ext import automatizacion, avisos, copias, directo, espanol, piper, push, recordatorios, web  # aquí: FastAPI tarda y la consola no lo necesita
+        from jarvis_ext.agentes import obrero
+        from jarvis_ext.conexiones import servicio as conexiones
 
         permisos.caducar_pendientes()
         web.instalar(guardia, nube_cfg=cfg.nube, voz_cfg=cfg.voz, libre_cfg=cfg.freellmapi,
@@ -84,12 +86,15 @@ def preparar(cfg: jconfig.JarvisConfig | None = None, *, servidor: bool = False)
         piper.instalar()
         espanol.instalar()
         automatizacion.instalar(cfg.automatizacion, guardia,
-                                automatizacion.Registro(get_config_dir() / "automatizacion.db"))
+                                automatizacion.Registro(get_config_dir() / "automatizacion.db"), oficina=obrero.abrir(cfg))
         recordar = recordatorios.Recordatorios(
             get_config_dir() / "recordatorios.db", push.y_al_movil(functools.partial(avisos.mostrar, recordatorio=True)),
             minimo_s=cfg.automatizacion.intervalo_min_s, recuperar_s=cfg.automatizacion.recuperar_h * 3600)
         recordatorios.instalar(recordar)
         recordar.empezar()
+        conectado = conexiones.Conexiones(cfg)
+        conexiones.instalar(conectado)
+        conectado.empezar()
         copias.Vigilante(cfg.copias).start()
     # En un servidor, o sin nadie delante de la consola, se pregunta por la cola de aprobaciones.
     confirmador: permisos.Confirmador = (

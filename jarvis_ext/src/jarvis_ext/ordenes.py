@@ -1,4 +1,4 @@
-"""Órdenes que no necesitan ningún modelo: «pausa», «baja el volumen», «recuérdame en 10 minutos sacar la pizza», «hazme una web…»
+"""Órdenes que no necesitan ningún modelo: «pausa», «baja el volumen», «recuérdame en 10 minutos sacar la pizza», «¿qué tiempo hace?», «hazme una web…»
 
 Se hacen al momento, por escrito, por voz y también de noche, con JARVIS en pausa. Solo cuentan frases enteras que no
 pueden querer decir otra cosa: ante la duda, la pregunta sigue su camino y contesta el modelo. Pasan por los mismos permisos
@@ -59,6 +59,23 @@ _DIA = re.compile(r"(?:que dia(?: de la semana)? es|a que dia estamos|(?:que|cua
 _LISTA = re.compile(r"(?:(?:que|cuales|cuantos) (?:recordatorios|avisos)(?: tengo| hay)?|(?:dime |lee |ensename )?mis recordatorios)"
                     r"(?: puestos| pendientes)?")
 
+_DIA_DICHO = (r"(?:hoy|ahora(?: mismo)?|manana|pasado manana|(?:esta|por la) (?:manana|tarde|noche)|(?:toda )?esta semana|(?:este |el )?(?:fin de semana|finde)"
+              r"|(?:este |el )?(?:" + "|".join(tiempo.SEMANA) + "))")
+# «¿Qué tiempo hace en Vigo mañana?». Un sitio con artículo solo si es de los que lo llevan: «en el horno» no es una ciudad.
+_TIEMPO = re.compile(
+    (r"(?:(?:(?:dime |sabes )?(?:que|el|cual es el|como (?:esta|va a estar|viene) el) (?:tiempo|clima)(?: (?:hace|hara|va a hacer|tenemos|habra))?"
+     r"|(?:que temperatura|cuantos grados|cuanto (?:frio|calor)) (?:hace|hara|va a hacer|hay)"
+     r"|va a (?:llover|nevar)|llovera|llueve|nevara|nieva|(?:hace|hara|va a hacer) (?:mucho )?(?:frio|calor|viento|sol)"
+     r"|(?:necesito|me llevo|cojo|me hace falta)(?: el)? paraguas)"
+     rf"(?: (?:para )?(?P<antes>{_DIA_DICHO}))?"
+     r"(?: en (?P<lugar>(?!(?!las palmas|la (?:coruna|rioja|laguna|palma|gomera|habana|paz)|el (?:hierro|ejido|escorial|puerto|prat)|los angeles)"
+     r"(?:el|la|los|las|mi|tu|su|casa|una?)\b)[a-z][a-z\s]{1,40}?))?"
+     rf"(?: (?:para )?(?P<despues>{_DIA_DICHO}))?)").replace(" ", r"\s+"))
+_NOTICIAS = re.compile(
+    (r"(?:(?:(?:dime|lee|leeme|ponme|cuentame|dame|ensename|hay|que|cuales son)(?: las| los)? |las |los )?(?:ultimas |ultimos |principales )?(?:noticias|titulares)"
+     r"(?: (?:hay|tenemos|de hoy|del dia|hoy|de ahora|de ultima hora|nuevas|importantes))*(?: (?:de|sobre|acerca de) (?!(?:mi|mis|tu|tus|nuestr[oa]s?)\b)(?P<tema>\w[\w\s]{1,40}))?"
+     r"|que (?:ha pasado|pasa|esta pasando)(?: hoy)? en el mundo(?: hoy)?)").replace(" ", r"\s+"))
+
 # Hacer algo nuevo. «Hazme un programa de entrenamiento» o «un juego de palabras» no son esto.
 _NUEVO = re.compile(
     r"(?:(?:haz|crea|programa|desarrolla|construye|monta|disena)(?:me|nos)?|quiero que (?:me |nos )?(?:hagas|crees|programes|desarrolles|disenes))"
@@ -104,6 +121,11 @@ def interpretar(texto: str, ahora: dt.datetime | None = None) -> Orden | None:
         return Orden("reloj", {"que": "hora" if "hora" in llano else "dia"})
     if _LISTA.fullmatch(llano):
         return Orden("listar_tareas", {})
+    util = s.rstrip()
+    if m := _TIEMPO.fullmatch(util):
+        return Orden("ver_tiempo", {"lugar": _dicho(original, m, "lugar"), "cuando": _dicho(original, m, "antes") or _dicho(original, m, "despues") or "hoy"})
+    if m := _NOTICIAS.fullmatch(util):
+        return Orden("ver_noticias", {"texto": _dicho(original, m, "tema"), "breve": True})
     if _NUEVO.fullmatch(llano):
         return Orden("programar", {"pedido": original.strip()})
     if m := _EN_PROYECTO.match(s):
@@ -145,6 +167,11 @@ def _recordatorio(original: str, s: str, ahora: dt.datetime) -> Orden | None:
     return Orden("recordar", {"que": texto[0].upper() + texto[1:], "cuando": " ".join(original[slice(*cuando)].split())})
 
 
+def _dicho(original: str, m: re.Match[str], grupo: str) -> str:
+    """Lo que se dijo ahí, con sus tildes. "" si no se dijo."""
+    return " ".join(original[m.start(grupo):m.end(grupo)].split()) if m[grupo] else ""
+
+
 def _salta(s: str, i: int) -> int:
     return i + len(s[i:]) - len(s[i:].lstrip())
 
@@ -164,6 +191,7 @@ def atender(texto: str) -> str | None:
     from openjarvis.tools._stubs import ToolExecutor
 
     from jarvis_ext import multimedia, permisos
+    from jarvis_ext.herramientas.conexiones import VerNoticias, VerTiempo
     from jarvis_ext.herramientas.multimedia import Musica, Volumen
     from jarvis_ext.herramientas.tareas import ListarTareas, Recordar
 
@@ -173,8 +201,10 @@ def atender(texto: str) -> str | None:
                 return None
         except multimedia.ErrorMultimedia:
             return None
-    r = ToolExecutor([Musica(), Volumen(), Recordar(), ListarTareas()]).execute(
+    r = ToolExecutor([Musica(), Volumen(), Recordar(), ListarTareas(), VerTiempo(), VerNoticias()]).execute(
         ToolCall(id="orden", name=orden.herramienta, arguments=json.dumps(orden.argumentos)))
+    if not r.success and (orden.herramienta == "ver_noticias" or orden.argumentos.get("lugar")):
+        return None  # ese sitio no existe, o tus medios no hablan de eso: que lo mire el modelo
     return permisos.sin_marca(str(r.content))
 
 

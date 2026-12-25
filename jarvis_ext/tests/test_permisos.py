@@ -277,6 +277,49 @@ def test_tras_leer_algo_privado_internet_confirma(montar, zona):
     assert not llamar(e, "web_search", query="b").success and len(r.preguntas) == 1
 
 
+@pytest.fixture
+def chat(montar, zona):
+    """El ejecutor del chat, que es el mismo para todas las conversaciones. Devuelve si una búsqueda en Internet se hace sin preguntar."""
+    e, r, _ = montar(Falsa("file_read"), si=False)
+    e._tools["web_search"] = Falsa("web_search")
+    e.busca = lambda: llamar(e, "web_search", query="x").success
+    e.lee = lambda: llamar(e, "file_read", path=str(zona / "lectura" / "a.txt")).success
+    yield e
+    permisos.terminar_charla()
+
+
+def test_lo_privado_cuenta_en_su_conversacion(chat):
+    chat.begin_session(["¿Qué dice la carta?"])
+    chat.begin_session(["Eres JARVIS", "¿Qué dice la carta?"])
+    assert chat.busca() and chat.lee() and not chat.busca()
+    chat.begin_session(["Eres JARVIS", "¿Quién ganó ayer?"])  # otra conversación: el modelo no tiene la carta delante
+    assert chat.busca()
+    chat.begin_session(["Eres JARVIS", "¿Qué dice  la carta?\n", "Que debes 40 euros", "Busca cómo se paga"])  # y al volver a la de antes, sí
+    assert not chat.busca()
+
+
+def test_dos_conversaciones_a_la_vez(chat):
+    """La que empieza no borra lo que ha leído la otra, y lo que lee una no le quita el paso a la otra."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    with ThreadPoolExecutor(1) as uno, ThreadPoolExecutor(1) as otro, ThreadPoolExecutor(1) as suelto:
+        uno.submit(chat.begin_session, ["la carta"]).result()
+        assert uno.submit(chat.lee).result()
+        otro.submit(chat.begin_session, ["el fútbol"]).result()
+        assert not uno.submit(chat.busca).result() and otro.submit(chat.busca).result()
+        assert not suelto.submit(chat.busca).result()  # varias herramientas a la vez van en otro hilo: ante la duda, pregunta
+        uno.submit(permisos.terminar_charla).result()
+        assert suelto.submit(chat.busca).result()  # la de la carta ha acabado
+        assert suelto.submit(chat.lee).result() and not otro.submit(chat.busca).result()  # lo leído en otro hilo también cuenta
+
+
+def test_sin_saber_la_conversacion_se_pregunta(chat):
+    chat.begin_session(["la carta"])
+    assert chat.lee()
+    permisos.terminar_charla()
+    assert not chat.busca()
+
+
 def test_auditoria_sin_secretos(montar):
     e, _, a = montar(Falsa("powershell"), si=False)
     clave = "sk-" + "a1B2c3D4" * 6

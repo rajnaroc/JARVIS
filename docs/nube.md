@@ -17,7 +17,7 @@ Hecho el 14-dic-2026. JARVIS sigue siendo local; Gemini es un modelo más que pu
 |---|---|
 | Lo que escribes con Gemini elegido | Archivos, memoria, herramientas, estado del equipo |
 | Las respuestas anteriores de Gemini en ese chat | Los turnos contestados por el modelo local en ese chat |
-| La fecha y unas instrucciones fijas | Agentes, tareas, voz e investigación a fondo: siempre locales |
+| La fecha y unas instrucciones fijas | Tareas, voz e investigación a fondo. Los agentes eligen aparte con qué piensan ([agentes.md](agentes.md)) |
 
 Si pegas tú un texto privado, sí sale: eso no se puede filtrar.
 

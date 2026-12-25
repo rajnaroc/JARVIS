@@ -4,7 +4,7 @@
 - Solo los agentes que usan las herramientas a través de los permisos. Otros lanzan programas o código por su cuenta.
 - Solo se buscan modelos en Ollama. OpenJarvis prueba también otros puertos locales y mandaría conversaciones a
   cualquier programa que conteste en ellos, incluido otro JARVIS abierto en el 8000.
-- El acceso a Google de la página «Conexiones» solo puede pedir lectura del correo y del calendario.
+- El acceso a Google de OpenJarvis, si alguien lo usara, solo puede pedir lectura del correo y del calendario.
 - Indexar documentos por la API solo alcanza las carpetas de lectura autorizadas.
 """
 

@@ -47,6 +47,10 @@ class ErrorGoogle(RuntimeError):
     """Fallo con un texto que se le puede enseñar al usuario. Nunca lleva la llave."""
 
 
+class SinConectar(ErrorGoogle):
+    """El usuario no ha dado permiso todavía."""
+
+
 # ── Llave ────────────────────────────────────────────────────────────────────
 
 _cerrojo = threading.Lock()
@@ -76,9 +80,9 @@ def _pedir_llaves(datos: dict[str, str]) -> dict[str, Any]:
         return cuerpo
     error = str(cuerpo.get("error") or r.status_code)
     if error == "invalid_grant":
-        raise ErrorGoogle("El permiso de Google ha caducado o se ha anulado. El usuario tiene que ejecutar: jarvisx google conectar")
+        raise ErrorGoogle("El permiso de Google ha caducado o se ha anulado. Se vuelve a conectar en la página «Conexiones»")
     if error in ("invalid_client", "unauthorized_client"):
-        raise ErrorGoogle("Google no reconoce el cliente. Revisa el ID y el secreto: jarvisx google conectar")
+        raise ErrorGoogle("Google no reconoce el cliente. Revisa el ID y el secreto en la página «Conexiones»")
     raise ErrorGoogle(f"Google no ha dado acceso ({error[:60]})")
 
 
@@ -89,7 +93,7 @@ def _llave(renovar: bool = False) -> str:
             return _acceso[0]
         g = _guardada()
         if g is None:
-            raise ErrorGoogle("El correo y el calendario no están conectados. El usuario tiene que ejecutar: jarvisx google conectar")
+            raise SinConectar("El correo y el calendario de Google no están conectados. Se conectan en la página «Conexiones»")
         c = _pedir_llaves({"client_id": g["id"], "client_secret": g["secreto"], "refresh_token": g["renovar"],
                            "grant_type": "refresh_token"})
         _acceso = (str(c["access_token"]), time.monotonic() + float(c.get("expires_in") or 3600) - 60)
@@ -131,7 +135,7 @@ def pedir(url: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
 # ── Dar permiso ──────────────────────────────────────────────────────────────
 
 _PAGINA = ("<!doctype html><meta charset=utf-8><title>JARVIS</title><body style='font-family:system-ui;text-align:center;"
-           "padding:60px'><h2>{}</h2><p>Ya puedes cerrar esta pestaña y volver a la terminal.</p>")
+           "padding:60px'><h2>{}</h2><p>Ya puedes cerrar esta pestaña y volver a JARVIS.</p>")
 
 
 class _Vuelta(HTTPServer):
@@ -142,11 +146,13 @@ class _Vuelta(HTTPServer):
         self.estado, self.codigo, self.error = secrets.token_urlsafe(24), "", ""
         self.timeout = 1
 
-    def esperar(self, segundos: float) -> str:
+    def esperar(self, segundos: float, parar: threading.Event | None = None) -> str:
         limite = time.monotonic() + segundos
         while not (self.codigo or self.error):
             if time.monotonic() > limite:
                 raise ErrorGoogle("No ha llegado el permiso a tiempo. Vuelve a intentarlo")
+            if parar is not None and parar.is_set():
+                raise ErrorGoogle("Cancelado")
             self.handle_request()
         if self.error:
             raise ErrorGoogle("No has dado permiso" if self.error == "access_denied" else f"Google dice: {self.error[:60]}")
@@ -175,17 +181,17 @@ class _Peticion(BaseHTTPRequestHandler):
         pass
 
 
-def dar_permiso(cliente: str, secreto: str, *, abrir: Any = webbrowser.open) -> str:
+def dar_permiso(cliente: str, secreto: str, *, abrir: Any = None, parar: threading.Event | None = None) -> str:
     """Abre el navegador y espera el sí. Devuelve la llave de renovación."""
     prueba = secrets.token_urlsafe(64)
     reto = base64.urlsafe_b64encode(hashlib.sha256(prueba.encode()).digest()).rstrip(b"=").decode()
     with _Vuelta() as vuelta:
         direccion = f"http://127.0.0.1:{vuelta.server_port}"
-        abrir(f"{_ENTRAR}?" + urlencode({
+        (abrir or webbrowser.open)(f"{_ENTRAR}?" + urlencode({
             "client_id": cliente, "redirect_uri": direccion, "response_type": "code", "scope": " ".join(PERMISOS),
             "access_type": "offline", "prompt": "consent", "state": vuelta.estado, "code_challenge": reto,
             "code_challenge_method": "S256"}))
-        codigo = vuelta.esperar(ESPERA_PERMISO_S)
+        codigo = vuelta.esperar(ESPERA_PERMISO_S, parar)
     c = _pedir_llaves({"client_id": cliente, "client_secret": secreto, "code": codigo, "code_verifier": prueba,
                        "redirect_uri": direccion, "grant_type": "authorization_code"})
     dados = set(str(c.get("scope") or "").split())
@@ -204,6 +210,53 @@ def anular(llave: str) -> bool:
         return False
 
 
+def comprobar_cliente(cliente: str, secreto: str) -> None:
+    if not re.fullmatch(r"[\w-]+\.apps\.googleusercontent\.com", cliente):
+        raise ErrorGoogle("Eso no es un ID de cliente: acaba en .apps.googleusercontent.com")
+    if not secreto:
+        raise ErrorGoogle("Falta el secreto del cliente")
+
+
+def conectar(cliente: str, secreto: str, *, parar: threading.Event | None = None) -> str:
+    """Pide permiso en el navegador, guarda la llave y devuelve de qué cuenta es. Si algo falla, se queda lo que hubiera antes."""
+    comprobar_cliente(cliente, secreto)
+    renovar = dar_permiso(cliente, secreto, parar=parar)
+    antes = nube.leer_clave(CREDENCIAL)
+    datos = {"id": cliente, "secreto": secreto, "renovar": renovar}
+    nube.guardar_clave(json.dumps(datos), CREDENCIAL)
+    _olvidar()
+    try:
+        cuenta_ = _comprobar()
+    except ErrorGoogle:  # falta activar una de las dos API, por ejemplo
+        anular(renovar)
+        if antes:
+            nube.guardar_clave(antes, CREDENCIAL)
+        else:
+            nube.borrar_clave(CREDENCIAL)
+        _olvidar()
+        raise
+    nube.guardar_clave(json.dumps({**datos, "cuenta": cuenta_}), CREDENCIAL)
+    return cuenta_
+
+
+def desconectar() -> str:
+    """Anula el permiso en Google y borra la llave. Devuelve qué ha pasado."""
+    g = _guardada()
+    anulado = g is not None and anular(g["renovar"])
+    borrado = nube.borrar_clave(CREDENCIAL)
+    _olvidar()
+    return ("No había nada conectado" if not borrado else "Permiso anulado en Google y llave borrada" if anulado else
+            "Llave borrada de este PC, pero no se ha podido anular en Google: hazlo en https://myaccount.google.com/permissions")
+
+
+def conectado() -> bool:
+    return _guardada() is not None
+
+
+def cuenta() -> str:
+    return (_guardada() or {}).get("cuenta", "")
+
+
 # ── Consola ──────────────────────────────────────────────────────────────────
 
 
@@ -215,23 +268,21 @@ def _conectar() -> None:
     if not cliente and antes:
         cliente, secreto = antes["id"], antes["secreto"]
     else:
-        if not re.fullmatch(r"[\w-]+\.apps\.googleusercontent\.com", cliente):
-            raise SystemExit("Eso no es un ID de cliente: acaba en .apps.googleusercontent.com. No se ha cambiado nada")
+        comprobar_cliente(cliente, "todavía no")
         secreto = getpass.getpass("Secreto del cliente (no se verá): ").strip()
-        if not secreto:
-            raise SystemExit("Sin secreto: no se ha cambiado nada")
     print("Se abre el navegador. Elige tu cuenta y marca las dos casillas de lectura.")
-    renovar = dar_permiso(cliente, secreto)
-    nube.guardar_clave(json.dumps({"id": cliente, "secreto": secreto, "renovar": renovar}), CREDENCIAL)
-    _olvidar()
-    print("Permiso guardado en el Administrador de credenciales de Windows.")
-    _comprobar()
+    print(f"Permiso guardado en el Administrador de credenciales de Windows. {_dicho(conectar(cliente, secreto))}")
 
 
-def _comprobar() -> None:
-    cuenta = pedir(f"{GMAIL}/profile").get("emailAddress", "?")
+def _comprobar() -> str:
+    """De quién es la cuenta. Falla si no deja leer el correo o el calendario."""
+    cuenta_ = str(pedir(f"{GMAIL}/profile").get("emailAddress", "?"))
     pedir(f"{CALENDARIO}/users/me/calendarList", {"maxResults": 1})
-    print(f"Correo y calendario conectados, solo lectura: {cuenta}")
+    return cuenta_
+
+
+def _dicho(cuenta_: str) -> str:
+    return f"Correo y calendario conectados, solo lectura: {cuenta_}"
 
 
 def main(argv: list[str]) -> None:
@@ -242,15 +293,10 @@ def main(argv: list[str]) -> None:
         if orden == "conectar":
             _conectar()
         elif orden == "quitar":
-            g = _guardada()
-            anulado = g is not None and anular(g["renovar"])
-            borrado = nube.borrar_clave(CREDENCIAL)
-            _olvidar()
-            print("No había nada conectado" if not borrado else "Permiso anulado en Google y llave borrada" if anulado else
-                  "Llave borrada de este PC, pero no se ha podido anular en Google: hazlo en https://myaccount.google.com/permissions")
+            print(desconectar())
         elif _guardada() is None:
             print("Correo y calendario sin conectar (jarvisx google conectar)")
         else:
-            _comprobar()
+            print(_dicho(_comprobar()))
     except ErrorGoogle as exc:
         raise SystemExit(str(exc)) from None

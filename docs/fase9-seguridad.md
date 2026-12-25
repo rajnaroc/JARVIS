@@ -19,7 +19,6 @@ test.
 | Las cabeceras de una petición web podían llevar variables de entorno, que pueden contener claves | Denegado |
 | En «Agentes», cada mensaje olvidaba que en los anteriores se había leído algo privado o una web, aunque el modelo volvía a verlo (encontrado el 24-dic-2026, al añadir el correo) | Se mira en el historial de la conversación, así que cuenta también después de reiniciar |
 | Con el texto seleccionado en otro programa, el modelo intentaba cumplir las órdenes escondidas en él en vez de traducirlas (encontrado el 24-dic-2026, antes de publicarlo) | Ese mensaje va por un camino sin herramientas (`pensar.py`): no tiene con qué cumplirlas |
-
 | Una página servida por otro programa de este PC (un servidor de pruebas, por ejemplo) podía dar órdenes a JARVIS desde el navegador: solo se rechazaban las de otros nombres, no las de otro puerto (encontrado el 25-dic-2026, antes de publicar «Programar», que abre webs así) | Se compara también el puerto. Las órdenes de cualquier otra página se rechazan (`remoto.py`) |
 
 Lo nuevo está en `blindaje.py` y `permisos.py`.
@@ -53,10 +52,12 @@ Con un JARVIS abierto, `prueba_permisos.py` se lanza con `JARVIS_PUERTO` y `OPEN
 - Cualquier programa que corra con tu usuario puede usar la API local y los archivos de JARVIS.
 - Un dominio que cambie de dirección entre la comprobación y la descarga podría alcanzar otro aparato de casa. A la API
   de JARVIS no, porque rechaza nombres ajenos.
-- Tras leer un archivo o un correo, las búsquedas web piden permiso hasta reiniciar JARVIS; en «Agentes», mientras siga en
-  esa conversación. Es más molesto, pero más seguro.
-- Una tarea programada empieza de cero cada vez, pero ve la primera frase (200 caracteres como mucho) de lo que contestó la
-  anterior. Si leyó correos o archivos, esa frase puede llevar algo de ellos, y ahí salir a Internet no pide permiso.
+- Tras leer un archivo o un correo, las búsquedas web piden permiso mientras siga esa conversación. Hasta el 25-dic-2026 duraba en
+  todas hasta reiniciar JARVIS, y se acababa diciendo que sí sin mirar. Lo que el modelo recuerda de ti va en cualquier conversación, y
+  una búsqueda podría llevar un dato de esos.
+- Una tarea hecha antes del 25-dic-2026 empieza de cero cada vez, pero ve la primera frase (200 caracteres como mucho) de lo que
+  contestó la anterior. Si leyó correos o archivos, esa frase puede llevar algo de ellos, y ahí salir a Internet no pide permiso. En
+  los agentes nuevos (§7) sí lo pide: se recuerda que la vez anterior había leído algo tuyo.
 
 ## 5. Lo añadido el 24-dic-2026
 
@@ -96,6 +97,50 @@ Riesgos que quedan:
   carpeta; para ejecutar algo sigue haciendo falta tu sí, y los cambios se ven y se deshacen.
 - Lo que el modelo lee lo recibe una empresa de Internet. El filtro tapa las contraseñas que reconoce, no todas.
 
-## 7. Roadmap
+## 7. Agentes (25-dic-2026)
+
+Trabajan sin nadie delante, así que pueden menos que el chat ([agentes.md](agentes.md) §3 y §7):
+
+| Qué | Permiso |
+|---|---|
+| Guardar documentos en su carpeta | Libre. Solo esos tipos de archivo, sin pisar ninguno de otro día |
+| Leer archivos | Solo su carpeta y las que le marques. Contraseñas y claves, nunca |
+| Buscar y leer páginas | Libre, con un navegador vacío que solo llega a Internet. El que piensa con el modelo del PC, después de leer algo tuyo, pregunta |
+| Mover archivos, ejecutar órdenes, enviar algo a una web | Confirmación, con la lista entera, la orden o el texto que va a enviar |
+| Escribir contraseñas, tarjetas o documentos de identidad en una web | Denegado siempre |
+| Trabajar porque ha llegado un archivo o ha cambiado una web | Lo eliges tú al crearlo. 48 veces al día como mucho: dos agentes no pueden pasarse la pelota sin fin |
+
+Riesgos que quedan:
+
+- Lo que lee un agente que piensa en Internet lo recibe la empresa que conteste. Por eso no tiene el correo ni el calendario, y las
+  carpetas se marcan una a una.
+- Ese agente, después de leer algo tuyo, puede seguir buscando sin preguntar. Lo que escriba en el buscador lo ve el buscador. No
+  puede abrir una dirección inventada, pero una búsqueda podría llevar un dato tuyo.
+- Una web o un archivo pueden llevar instrucciones escondidas y el modelo, picar. Puede entonces hacer mal su trabajo o guardar algo
+  falso en su carpeta; para lo demás hace falta tu sí.
+- La comprobación de lo que dice mira si ha guardado, movido o enviado algo, y los totales. No sabe si un dato es cierto.
+
+## 8. Conexiones (25-dic-2026)
+
+La página se rehízo ([conexiones.md](conexiones.md)):
+
+| Qué | Permiso |
+|---|---|
+| Conectar algo, elegir carpetas o poner una clave | Lo haces tú en la página. Las claves, las carpetas y Google, solo desde el PC. JARVIS no puede conectarse nada a sí mismo |
+| Buscar en tus documentos, chats, avisos y notas | Libre, solo con el modelo del PC. Cuenta como leer algo privado |
+| El tiempo y las noticias | Libre. Al servicio del tiempo solo llega el nombre de un sitio, sin números y de 40 letras como mucho; si no lo parece, pregunta |
+| Quitar una conexión | Borra lo leído y la clave. Lo tuyo no se toca |
+
+Las claves de GitHub y Notion ya no se guardan en archivos sin cifrar, como hacía OpenJarvis. Sus rutas antiguas para conectar y para
+la mensajería, que esquivaban los permisos, están cerradas.
+
+Riesgos que quedan:
+
+- Lo que escriben otros en un chat, un aviso o una página de Notion puede llevar instrucciones escondidas. Llega marcado como texto
+  ajeno y, para lo que cambie algo, hace falta tu sí.
+- `knowledge.db` guarda sin cifrar el texto de lo que conectas, y va en las copias de seguridad. Quien pueda abrir tus archivos puede
+  leerlo.
+
+## 9. Roadmap
 
 Al día en `docs/fase10-version-definitiva.md`, §5.

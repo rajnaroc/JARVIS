@@ -228,8 +228,9 @@ class Servidor:
                     if texto := (op.get("delta") or {}).get("content"):
                         yield texto
 
-    def sintetizar(self, texto: str) -> tuple[np.ndarray, int]:
-        r = self._c.post("/v1/speech/synthesize", json={"text": texto})
+    def sintetizar(self, texto: str, timbre: str = "") -> tuple[np.ndarray, int]:
+        """Con la voz elegida en Ajustes, si no se dice otra."""
+        r = self._c.post("/v1/speech/synthesize", json={"text": texto} | ({"voice_id": timbre} if timbre else {}))
         r.raise_for_status()
         with wave.open(io.BytesIO(r.content)) as w:
             return np.frombuffer(w.readframes(w.getnframes()), np.int16), w.getframerate()

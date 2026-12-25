@@ -314,30 +314,34 @@ def puerto_local(url: str) -> int:
     return puerto
 
 
+def lanzar_edge(trabajo: Trabajo, perfil: str, proxy: str, sin_proxy: str, *opciones: str) -> tuple[int, str]:
+    """Un Edge invisible con ese perfil vacío, que solo sale por `proxy`. Devuelve su puerto y la dirección de su pestaña."""
+    from jarvis_ext.app import buscar_edge
+
+    trabajo.lanzar([str(buscar_edge()), "--headless=new", "--remote-debugging-port=0", f"--user-data-dir={perfil}",
+                    f"--proxy-server={proxy}", f"--proxy-bypass-list={sin_proxy}", "--disable-gpu", "--mute-audio", "--hide-scrollbars",
+                    "--no-first-run", "--no-default-browser-check", "--disable-extensions", "--disable-sync",
+                    "--disable-background-networking", "--disable-component-update", "--lang=es", "--window-size=1280,800",
+                    *opciones, "about:blank"], cwd=perfil)
+    aviso, limite = Path(perfil) / "DevToolsActivePort", time.monotonic() + 15
+    while time.monotonic() < limite:
+        with contextlib.suppress(OSError, ValueError, IndexError, httpx.HTTPError, StopIteration):
+            p = int(aviso.read_text().split()[0])
+            paginas = httpx.get(f"http://127.0.0.1:{p}/json", trust_env=False, timeout=3).json()
+            return p, next(x["webSocketDebuggerUrl"] for x in paginas if x["type"] == "page")
+        time.sleep(0.05)
+    raise SinWeb("El navegador invisible no ha arrancado")
+
+
 @contextlib.contextmanager
 def _edge(puerto: int) -> Iterator[str]:
     """Un Edge invisible que solo llega a ese puerto. Devuelve la dirección de su pestaña."""
-    from jarvis_ext.app import buscar_edge
-
     trabajo = Trabajo()
     with tempfile.TemporaryDirectory(prefix="jarvis-web-", ignore_cleanup_errors=True) as perfil:
         try:
             # Todo pasa por un proxy que no existe, también lo de este PC, menos la página que se prueba.
             solo = ";".join(("<-loopback>", *(f"{h}:{puerto}" for h in LOCALES)))
-            trabajo.lanzar([str(buscar_edge()), "--headless=new", "--remote-debugging-port=0", f"--user-data-dir={perfil}",
-                            "--proxy-server=http://127.0.0.1:9", f"--proxy-bypass-list={solo}", "--disable-gpu",
-                            "--enable-unsafe-swiftshader", "--mute-audio", "--hide-scrollbars", "--no-first-run", "--no-default-browser-check",
-                            "--disable-extensions", "--disable-sync", "--disable-background-networking", "--disable-component-update",
-                            "--lang=es", "--window-size=1280,800", "about:blank"], cwd=perfil)
-            aviso, limite = Path(perfil) / "DevToolsActivePort", time.monotonic() + 15
-            while time.monotonic() < limite:
-                with contextlib.suppress(OSError, ValueError, IndexError, httpx.HTTPError, StopIteration):
-                    p = int(aviso.read_text().split()[0])
-                    paginas = httpx.get(f"http://127.0.0.1:{p}/json", trust_env=False, timeout=3).json()
-                    yield next(x["webSocketDebuggerUrl"] for x in paginas if x["type"] == "page")
-                    return
-                time.sleep(0.05)
-            raise SinWeb("El navegador invisible no ha arrancado")
+            yield lanzar_edge(trabajo, perfil, "http://127.0.0.1:9", solo, "--enable-unsafe-swiftshader")[1]
         finally:
             trabajo.cerrar()
 

@@ -135,10 +135,21 @@ def test_errores_claros_y_sin_llaves(red, caja):
     google._olvidar()
     red.llaves = (400, {"error": "invalid_grant"})
     r = h.BuscarCorreo().execute()
-    assert not r.success and "jarvisx google conectar" in r.content
+    assert not r.success and "ha caducado" in r.content and "página «Conexiones»" in r.content
     caja.clear()
     r = h.VerCalendario().execute()
-    assert not r.success and "no están conectados" in r.content
+    assert not r.success and "no están conectados" in r.content and "buscar_en_lo_mio" not in r.content
+
+
+def test_si_no_esta_en_google_puede_estar_en_sus_chats(red, caja, monkeypatch):
+    monkeypatch.setattr(h, "donde_mirar", lambda: ["documentos", "chats de WhatsApp"])
+    red.paginas[f"{google.CALENDARIO}/users/me/calendarList"] = [(200, {"items": []})]
+    r = h.VerCalendario().execute()
+    assert r.success and "Sin eventos" in r.content and "mira también con buscar_en_lo_mio" in r.content
+    google._olvidar()
+    caja.clear()
+    r = h.VerCalendario().execute()
+    assert not r.success and "Antes de contestar, mira con buscar_en_lo_mio" in r.content
 
 
 # ── Herramientas ──

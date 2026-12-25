@@ -54,8 +54,11 @@ Las 10 fases están hechas. Después se han añadido:
 | 24-dic | Correo y calendario de Google, solo lectura | `google.md` |
 | 25-dic | Fotos y pantalla; recordatorios a su hora, también en el móvil; «Jarvis» con la ventana cerrada; Ctrl+Alt+K; música y volumen; aspecto nuevo | `imagenes.md`, `fase7-automatizacion.md` §8, `fase6-voz.md` §10, `guia-de-uso.md`, `aspecto.md` |
 | 25-dic | «Programar»: hacer y cambiar webs, aplicaciones y programas con modelos gratis | `programar.md` |
+| 25-dic | Agentes que navegan, hacen documentos, se reparten el trabajo y reaccionan a archivos y webs | `agentes.md` |
+| 25-dic | «Conexiones» rehecha: el tiempo, noticias, documentos, WhatsApp, Google, GitHub y Notion, para preguntarle desde el chat | `conexiones.md` |
+| 25-dic | Voz propia de JARVIS, más grave y tranquila, a elegir entre cuatro | `fase6-voz.md` §11 |
 
 Pendiente de probar con una persona: la voz con un micrófono de verdad, los avisos en un móvil (falta activar HTTPS en
-Tailscale) y los dos atajos con el teclado.
+Tailscale), los dos atajos con el teclado, y Google, GitHub y Notion con una cuenta de verdad.
 
 Ideas sin decidir: las mismas conversaciones en el PC y en el móvil, y un resumen cada mañana.

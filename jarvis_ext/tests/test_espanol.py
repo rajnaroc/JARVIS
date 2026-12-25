@@ -28,7 +28,7 @@ def test_no_queda_ninguna_herramienta_en_ingles(instalado) -> None:
                        "cerrar_aplicacion", "powershell",
                        "programar_tarea", "recordar", "listar_tareas", "cancelar_tarea",
                        "buscar_correo", "leer_correo", "ver_calendario", "ver_pantalla", "musica", "volumen",
-                       "programar"}
+                       "programar", "buscar_en_lo_mio", "ver_noticias", "ver_tiempo"}
 
 
 def test_plantillas_en_espanol_y_contestan_en_espanol(instalado) -> None:
@@ -43,11 +43,3 @@ def test_plantillas_en_espanol_y_contestan_en_espanol(instalado) -> None:
 def test_plantilla_del_usuario_no_se_toca() -> None:
     mia = {"id": "code_reviewer", "name": "Mine", "source": "user", "system_prompt": "x"}
     assert espanol.traducir_plantilla(mia) is mia
-
-
-def test_fuentes_y_pistas_en_espanol(instalado) -> None:
-    from openjarvis.connectors.oauth import OAUTH_PROVIDERS
-    from openjarvis.core.registry import ConnectorRegistry
-
-    assert ConnectorRegistry.get("weather").display_name == "El tiempo"
-    assert {c: p.setup_hint for c, p in OAUTH_PROVIDERS.items()} == espanol.PISTAS_OAUTH

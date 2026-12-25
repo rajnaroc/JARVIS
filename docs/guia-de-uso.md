@@ -33,7 +33,8 @@ la nube.
 ### De noche
 
 De 23:00 a 07:00, mientras entrena FrankyCoach, el modelo local y la voz están en pausa, y JARVIS lo dice. Los recordatorios
-salen igual, y por escrito puedes pedirle la música, el volumen, la hora o un recordatorio.
+salen igual, y por escrito puedes pedirle la música, el volumen, la hora, el tiempo, las noticias o un recordatorio. Los agentes que piensan con modelos de
+Internet también trabajan de noche.
 
 ## Qué puedes pedirle
 
@@ -42,6 +43,8 @@ salen igual, y por escrito puedes pedirle la música, el volumen, la hora o un r
 | «¿Cuánta memoria libre tengo?», «¿qué programas consumen más?» | No |
 | «Busca el PDF de la factura en Descargas y resúmelo» | No |
 | «Busca en Internet…» | No, salvo que antes haya leído algo tuyo |
+| «¿Va a llover mañana?», «¿qué noticias hay?» ([conexiones](#conexiones)) | No |
+| «¿Hasta cuándo dura la garantía de la lavadora?», «¿a qué hora quedamos el sábado?» ([conexiones](#conexiones)) | No |
 | «¿Qué tengo mañana?», «¿tengo correos nuevos?» ([conectarlo antes](google.md)) | No |
 | «¿Qué error me sale en la pantalla?» ([fotos y pantalla](imagenes.md)) | Sí, cada vez |
 | «Recuérdame en 20 minutos sacar la pizza», «recuérdame todos los días a las 22 la pastilla» | No |
@@ -49,15 +52,22 @@ salen igual, y por escrito puedes pedirle la música, el volumen, la hora o un r
 | «Abre Spotify» | No. Con otras aplicaciones, sí |
 | «Crea un archivo con esta lista», «mueve esto a Documentos» | Sí |
 | «Ejecuta esta orden» | Sí |
-| «Cada lunes a las 9 resúmeme las noticias de…» | Sí, al crearla |
+| «Cada lunes a las 9 resúmeme las noticias de…» ([agentes](#agentes)) | Sí, al crearlo |
 | «Hazme una web para…», «en el proyecto X, cambia…» ([programar](#programar)) | Te enseña el plan, y pregunta antes de ejecutar algo |
 | «Recuerda que…», «¿qué recuerdas de mí?» | No |
 
-Los recordatorios, la música, el volumen, la hora y el día se hacen al momento, sin modelo. Si lo dices de una forma rara, lo
+Los recordatorios, la música, el volumen, la hora, el tiempo y las noticias se hacen al momento, sin modelo. Si lo dices de una forma rara, lo
 entiende el modelo y tarda algo más.
 
 **La música** es lo que ya esté sonando o en pausa en Spotify, el navegador u otro reproductor. Poner una canción concreta
 no puede.
+
+## Conexiones
+
+En **Conexiones** eliges qué puede mirar cuando le preguntas: el tiempo de tu ciudad, los periódicos que sigues, carpetas y archivos
+tuyos, chats de WhatsApp, el correo y el calendario de Google, los avisos de GitHub y Notion. Después pregúntale sin más: él busca
+dónde está. Se queda en tu PC, y los modelos de Internet no lo ven. Cómo se conecta cada una y sus límites:
+[conexiones.md](conexiones.md).
 
 ## Programar
 
@@ -68,6 +78,15 @@ usarla otro día: «Abrir la web» en ese encargo.
 Lo hacen modelos gratis de Internet: no gasta dinero, pero **los archivos que lean de ese proyecto salen de tu ordenador**.
 Qué protege, qué no y cómo dejar carpetas fuera: [programar.md](programar.md).
 
+## Agentes
+
+En **Agentes** le encargas algo que hará solo: comparar precios, seguir una noticia, pasar tus facturas a Excel, ordenar una carpeta.
+Eliges cuándo trabaja (cuando se lo digas, a una hora, al llegar un archivo o al cambiar una web), con qué modelo piensa y qué
+carpetas ve. Guarda lo que hace en `Documentos\JARVIS` y te avisa al acabar.
+
+Con los modelos gratis de Internet, **lo que lea sale de tu ordenador**. Para lo privado, elige el de tu PC. Todo lo demás:
+[agentes.md](agentes.md).
+
 ## Recordatorios
 
 Salen a su hora en Windows y se quedan en la pantalla hasta que pulsas «Hecho» o «Posponer». Confirma siempre la fecha
@@ -77,7 +96,7 @@ la X. Si JARVIS estaba cerrado a la hora, salen al abrirlo y dicen de cuándo er
 ## Cuando pide permiso
 
 Aparece un aviso en la campana con lo que va a hacer. **Léelo entero**: lo que apruebas, se hace. Si no contestas en 3
-minutos, se da por rechazado. Hay cosas que no hace ni con tu permiso: leer contraseñas, cambiar sus propios permisos,
+minutos (30 en «Programar» y en los agentes), se da por rechazado. Hay cosas que no hace ni con tu permiso: leer contraseñas, cambiar sus propios permisos,
 apagar el antivirus o abrirse a Internet.
 
 ## Hablar con él
@@ -87,6 +106,7 @@ apagar el antivirus o abrirse a Internet.
   micrófono queda siempre abierto; el icono lo indica al pasar el ratón. Lo que no va con JARVIS se descarta en el PC sin
   guardarlo. Mientras habla no lo puedes cortar. Lo que pida permiso abre la ventana: por voz no se aprueba nada.
 - **Dictar y leer:** el micrófono de la caja de escribir dicta, y el altavoz de cada respuesta la lee.
+- **Su voz:** en Ajustes, Voz, hay cuatro para elegir, con un botón para escuchar cada una. Vale para todos tus aparatos.
 
 Para que escuche desde que se pone el icono, `escuchar = true` en `[bandeja]` de `config\jarvis.toml`. Al hablarle contesta un
 modelo de la nube, al que llega lo que dices como texto; para que todo quede en el PC, [freellmapi.md](freellmapi.md) §2.

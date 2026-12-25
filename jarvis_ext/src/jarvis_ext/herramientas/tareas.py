@@ -9,11 +9,6 @@ from typing import Any
 from jarvis_ext.herramientas._base import ErrorHerramienta, Herramienta
 
 DIAS = {"lunes": 1, "martes": 2, "miercoles": 3, "jueves": 4, "viernes": 5, "sabado": 6, "domingo": 7}
-INSTRUCCIONES = (
-    "Eres JARVIS y haces una tarea programada por el usuario. No está delante: no le preguntes nada. "
-    "Usa las herramientas para obtener datos reales y no inventes. Contesta en español, breve: lo primero, el "
-    "resultado, porque es lo que sale en el aviso. Si algo no se ha podido hacer, dilo."
-)
 
 
 def _planificador() -> Any:
@@ -55,46 +50,50 @@ def interpretar(cuando: str, ahora: dt.datetime) -> tuple[str, str]:
 
 
 def _fecha(momento: float | None) -> str:
-    return f"{dt.datetime.fromtimestamp(momento):%d/%m/%Y %H:%M}" if momento else "sin fecha"
+    """Con «hoy» o «mañana» delante: el modelo, al contarlo, confunde los días."""
+    if not momento:
+        return "sin fecha"
+    f = dt.datetime.fromtimestamp(momento)
+    cerca = {-1: "ayer, ", 0: "hoy, ", 1: "mañana, "}.get((f.date() - dt.date.today()).days, "")
+    return f"{cerca}{f:%d/%m/%Y %H:%M}"
 
 
 class ProgramarTarea(Herramienta):
     tool_id = "programar_tarea"
     descripcion = (
-        "Programa algo que JARVIS tiene que hacer solo más tarde (buscar, resumir, comprobar…), una vez o repetido, y "
-        "avisa en Windows con el resultado. Para recordarle algo al usuario no es esta: es `recordar`.")
+        "Crea un agente que hace algo solo más tarde (buscar, resumir, comprobar…), una vez o repetido, y avisa en Windows con el "
+        "resultado. Para recordarle algo al usuario no es esta: es `recordar`.")
     parametros = {
         "nombre": {"type": "string", "description": "Nombre corto."},
         "que_hacer": {"type": "string", "description": "Qué hay que hacer, completo y sin depender de esta conversación."},
         "cuando": {"type": "string", "description": "«en 10 min», «2026-12-24 18:00», «diario 08:00», "
                                                     "«lunes,viernes 20:30», «cada 30 min» o «cada 2 h»."},
+        "solo_internet": {"type": "boolean", "description": "Dilo siempre. true si solo hace falta buscar en Internet: noticias, precios, el "
+                                                            "tiempo… false si necesita algo del usuario: su correo, su calendario, sus archivos "
+                                                            "o datos suyos."},
     }
     obligatorios = ("nombre", "que_hacer", "cuando")
     confirmar = True
 
-    def hacer(self, nombre: str, que_hacer: str, cuando: str) -> str:
-        from openjarvis.core.config import load_config
+    def hacer(self, nombre: str, que_hacer: str, cuando: str, solo_internet: Any = False) -> str:
+        from fastapi import HTTPException
 
-        from jarvis_ext import automatizacion
-        from jarvis_ext.permisos import GESTION_TAREAS
+        from jarvis_ext.agentes import rutas
+        from jarvis_ext.permisos import con_internet
 
         p = _planificador()
+        if p.oficina is None:
+            raise ErrorHerramienta("Los agentes todavía se están preparando. Prueba en unos segundos.")
         tipo, valor = interpretar(str(cuando), dt.datetime.now())
+        titulo = " ".join(str(nombre).replace("_", " ").split())[:60]
+        datos = rutas.Datos(nombre=titulo[:1].upper() + titulo[1:], encargo=str(que_hacer)[:8000], cuando=rutas.Cuando(tipo=tipo, valor=valor), usa=["web"])
+        if not con_internet({"solo_internet": solo_internet}):
+            datos.cerebro, datos.usa, datos.carpetas = "pc", ["web", "correo"], rutas.legibles(p)
         try:
-            automatizacion.validar(tipo, valor, p.cfg.intervalo_min_s)
-        except automatizacion.HorarioNoValido as exc:
-            raise ErrorHerramienta(f"No se ha programado: {exc}.") from exc
-        gestor = p._manager  # noqa: SLF001
-        if len(gestor.list_agents()) >= p.cfg.max_tareas:
-            raise ErrorHerramienta(f"Ya hay {p.cfg.max_tareas} tareas o agentes, que es el máximo. Borra alguno.")
-        agente = gestor.create_agent(str(nombre)[:80], "orchestrator", {
-            "instruction": str(que_hacer), "system_prompt": INSTRUCCIONES, "schedule_type": tipo,
-            "schedule_value": valor, "max_turns": 8,
-            # ver_pantalla no: pide permiso, y a esa hora puede no haber nadie delante
-            "tools": [h for h in load_config().tools.enabled if h not in {*GESTION_TAREAS, "ver_pantalla"}],
-        })
-        p.register_agent(agente["id"])
-        return f"Programada «{agente['name']}». Próxima vez: {_fecha(p.siguiente(agente['id']))}."
+            agente = rutas.dar_de_alta(p, datos)
+        except HTTPException as exc:
+            raise ErrorHerramienta(f"No se ha programado. {exc.detail}") from exc
+        return f"Programada «{agente['name']}». Próxima vez: {_fecha(p.siguiente(agente['id']))}. Se puede ver y cambiar en la página Agentes."
 
 
 class Recordar(Herramienta):
@@ -133,14 +132,16 @@ class ListarTareas(Herramienta):
 
     def hacer(self) -> str:
         from jarvis_ext import recordatorios
+        from jarvis_ext.agentes import vigias
 
         p, r = _planificador(), recordatorios.activos()
         lineas = [f"- Recordatorio: {recordatorios.describir(x)}" for x in (r.lista() if r else [])]
         for a in p._manager.list_agents():  # noqa: SLF001
             ultima = next(iter(p.registro.ultimas(1, a["id"])), None)
             fue = f"; última vez {_fecha(ultima['inicio'])}: {ultima['estado']}" if ultima else ""
-            siguiente = p.siguiente(a["id"])
-            toca = f"próxima {_fecha(siguiente)}" if siguiente else "sin próxima fecha"
+            siguiente, c = p.siguiente(a["id"]), a["config"] or {}
+            vigila = {vigias.CARPETA: "vigila la carpeta", vigias.WEB: "vigila la página"}.get(str(c.get("schedule_type")))
+            toca = f"{vigila} {c.get('schedule_value')}" if vigila else f"próxima {_fecha(siguiente)}" if siguiente else "sin próxima fecha"
             parada = " (en pausa)" if a["status"] == "paused" else ""
             lineas.append(f"- {a['name']}{parada}: {toca}{fue}")
         return "\n".join(lineas) or "No hay ningún recordatorio ni ninguna tarea."
@@ -155,7 +156,7 @@ class CancelarTarea(Herramienta):
     confirmar = True
 
     def hacer(self, nombre: str) -> str:
-        from jarvis_ext import ejecuciones, recordatorios
+        from jarvis_ext import recordatorios
 
         p, r = _planificador(), recordatorios.activos()
         buscado = str(nombre).strip().casefold()
@@ -171,10 +172,7 @@ class CancelarTarea(Herramienta):
         if textos and r is not None:
             r.quitar(textos[0]["id"])
             return f"Borrado el recordatorio «{textos[0]['que']}»."
-        id_ = iguales[0]["id"]
-        p._manager.delete_agent(id_)  # noqa: SLF001
-        p.deregister_agent(id_)
-        parada = ejecuciones.cancelar(id_, "se ha borrado la tarea")
+        parada = p.borrar(iguales[0]["id"])
         return f"Borrada «{iguales[0]['name']}»{' y parada' if parada else ''}."
 
 

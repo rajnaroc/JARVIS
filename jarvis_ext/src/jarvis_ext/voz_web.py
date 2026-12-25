@@ -17,6 +17,8 @@ llegar a transcribirlo (oido.py).
 
 Con `?fondo=1` es el icono de la bandeja escuchando sin ventana (fondo.py): se calla si te escucha una ventana, para que no
 contesten los dos, y no se le puede hablar encima, porque ahí nadie quita el eco de los altavoces.
+
+GET y POST /v1/jarvis/voz/timbre: qué voces hay (timbre.py), cuál está elegida y cambiarla. Vale para todos los aparatos.
 """
 
 from __future__ import annotations
@@ -31,7 +33,7 @@ from typing import Any
 
 import numpy as np
 
-from jarvis_ext import oido, voz
+from jarvis_ext import oido, timbre, voz
 from jarvis_ext.config import VozConfig
 from jarvis_ext.pausa import Guardia
 
@@ -169,9 +171,21 @@ async def atender(ws: Any, cfg: VozConfig, guardia: Guardia, transcribir: Callab
 
 
 def anadir_rutas(router: Any, cfg: VozConfig, guardia: Guardia) -> None:
-    from fastapi import WebSocket, WebSocketDisconnect
+    from fastapi import Body, HTTPException, WebSocket, WebSocketDisconnect
 
     ventanas: set[int] = set()
+
+    @router.get("/voz/timbre")
+    def timbres() -> dict[str, Any]:
+        return {"elegido": timbre.elegido(), "hay": [{"id": k, "nombre": t.nombre, "nota": t.nota} for k, t in timbre.TIMBRES.items()]}
+
+    @router.post("/voz/timbre")
+    def elegir(cual: str = Body(embed=True)) -> dict[str, Any]:
+        try:
+            timbre.elegir(cual)
+        except ValueError as exc:
+            raise HTTPException(400, "Esa voz no existe") from exc
+        return timbres()
 
     async def escuchar(ws: WebSocket) -> None:
         await ws.accept()

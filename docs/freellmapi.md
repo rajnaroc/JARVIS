@@ -56,6 +56,9 @@ preguntaste a ella, nunca lo que contestó el modelo local.
 **En «Programar»** (desde el 25-dic-2026, decidido por el usuario): lo que pides y los archivos del proyecto que lea el modelo.
 Tiene su propia lista de modelos y sus propios topes ([programar.md](programar.md)).
 
+**En «Agentes»** (desde el 25-dic-2026, decidido por el usuario): el encargo, las webs que lea y los archivos de las carpetas que le
+marques, si ese agente piensa con modelos de Internet. También con su lista y sus topes ([agentes.md](agentes.md)).
+
 ## 3. Ajustes y código
 
 `config\jarvis.toml`, `[freellmapi]`: `activa`, `proveedores` (nombres cortos de FreeLLMAPI, o `"*"`), `max_dia` (200)

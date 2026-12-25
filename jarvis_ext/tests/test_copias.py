@@ -41,6 +41,7 @@ def casa(tmp_path, monkeypatch) -> Path:
     (datos / copias.CHATS / "000003.log").write_bytes(b"conversaciones")
     (datos / copias.CHATS / "LOCK").write_bytes(b"")
     (datos / "SOUL.md").write_text("Soy JARVIS", encoding="utf8")
+    (datos / "conexiones.json").write_text("mis medios", encoding="utf8")
     for db in ("memory.db", "agents.db", "recordatorios.db", "dispositivos.db", "push.db", "approvals.db", "programar.db"):
         escribir(datos / db, "bueno")
     return datos
@@ -54,10 +55,12 @@ def test_copia_y_restaura(casa, tmp_path) -> None:
     escribir(casa / "push.db", "actual")
     escribir(casa / "programar.db", "actual")
     escribir(casa / "nueva.db", "sobra")
+    (casa / "conexiones.json").write_text("otros", encoding="utf8")
     (casa / copias.CHATS / "000003.log").write_bytes(b"otra cosa")
     (casa / copias.CHATS / "000009.ldb").write_bytes(b"resto")
     previa = copias.restaurar(copia, destino, destino=casa)
     assert leer(casa / "memory.db") == "bueno"
+    assert (casa / "conexiones.json").read_text(encoding="utf8") == "mis medios"  # si no, volvería lo leído sin saber de dónde
     # Una copia no devuelve el acceso a un móvil revocado, ni los avisos a uno que los había apagado.
     assert leer(casa / "dispositivos.db") == leer(casa / "push.db") == "actual"
     assert leer(casa / "programar.db") == "actual"  # va con lo que OpenCode guarda aparte

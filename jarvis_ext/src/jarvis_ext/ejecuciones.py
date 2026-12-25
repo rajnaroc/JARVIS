@@ -1,11 +1,13 @@
 """Ejecuciones de agentes en marcha: cancelarlas y limitar su tiempo.
 
 Cada ejecución lleva un `Testigo`. Se mira antes de cada llamada al modelo, antes de cada herramienta y
-mientras se espera un permiso. Una llamada al modelo a medias también se corta.
+mientras se espera un permiso. Una llamada al modelo a medias también se corta. El testigo lleva además lo que va haciendo:
+los pasos, los archivos que guarda y a qué modelos gratis pide.
 """
 
 from __future__ import annotations
 
+import collections
 import contextlib
 import threading
 import time
@@ -38,10 +40,21 @@ class Testigo:
         self.motivo = ""
         self.id = 0  # fila en el historial
         self.programada = False
+        self.causa = ""  # por qué trabaja ahora, si no es por la hora ni porque se lo has pedido (agentes/vigias.py)
+        self.pedido = ""  # lo que le has escrito tú esta vez
+        self.leyo_privado = False  # solo lo usan los agentes nuevos: agentes/politica.py
         self.intentos = 0
         self.agotada = False  # True si la paró el límite de tiempo y no una persona
+        self.actividad = ""  # lo que hace ahora, si no es un paso
+        self.pasos: list[dict[str, Any]] = []
+        self.archivos: list[str] = []
+        self.movidos: list[str] = []  # dónde ha dejado los que ha cambiado de sitio
+        self.modelos: collections.Counter[str] = collections.Counter()
         self._reloj = reloj
         self._limite: Optional[float] = None
+        self._quietos: set[Any] = set()  # quién espera a una persona o al cupo: mientras haya alguien, el reloj no corre
+        self._desde = 0.0
+        self._candado = threading.Lock()
         self._segundos = 0.0
         self._parar = threading.Event()
         self._cliente: Optional[httpx.Client] = None
@@ -64,8 +77,50 @@ class Testigo:
             with contextlib.suppress(Exception):
                 cliente.close()
 
+    @property
+    def peticiones(self) -> int:
+        return self.modelos.total()
+
+    def contar(self, modelo: str) -> None:
+        """Una petición más a un modelo gratis."""
+        self.modelos[modelo] += 1
+
+    def esperando(self, texto: str) -> None:
+        """Lo que se espera a que vuelva el cupo gratis tampoco gasta su tiempo. Con el texto vacío, se sigue."""
+        self._quieto(threading.get_ident(), bool(texto))
+        self.actividad = texto
+
+    def _quieto(self, quien: Any, espera: bool) -> None:
+        with self._candado:
+            antes, ahora = bool(self._quietos), self._reloj()
+            (self._quietos.add if espera else self._quietos.discard)(quien)
+            if self._quietos and not antes:
+                self._desde = ahora
+            elif antes and not self._quietos and self._limite is not None:
+                self._limite += ahora - self._desde
+
+    def detalle(self) -> dict[str, Any]:
+        """Lo que ha hecho, para verlo en la web mientras trabaja y después."""
+        return {"pasos": [dict(p) for p in self.pasos], "archivos": list(self.archivos), "modelos": dict(self.modelos),
+                "actividad": self.actividad, "pedido": self.pedido, "causa": self.causa, "privado": self.leyo_privado}
+
+    def queda(self) -> float:
+        """Segundos hasta su límite."""
+        return float("inf") if self._limite is None else self._limite - (self._desde if self._quietos else self._reloj())
+
+    @contextlib.contextmanager
+    def paso(self, quien: str, texto: str) -> Iterator[dict[str, Any]]:
+        """Apunta un paso mientras se hace. `bien` y `nota` los pone quien lo hace."""
+        p: dict[str, Any] = {"quien": quien, "texto": texto, "bien": None, "nota": "", "s": 0.0}
+        empieza = self._reloj()
+        self.pasos.append(p)
+        try:
+            yield p
+        finally:
+            p["bien"], p["s"] = bool(p["bien"]), round(self._reloj() - empieza, 1)
+
     def comprobar(self) -> None:
-        if not self.cancelada and self._limite is not None and self._reloj() >= self._limite:
+        if not self.cancelada and not self._quietos and self._limite is not None and self._reloj() >= self._limite:
             self.agotada = True
             self.cancelar(f"ha pasado de {self._segundos / 60:g} minutos")
         if self.cancelada:
@@ -74,12 +129,12 @@ class Testigo:
     @contextlib.contextmanager
     def sin_contar(self) -> Iterator[None]:
         """Lo que se espera a una persona no gasta su tiempo."""
-        empieza = self._reloj()
+        espera = object()
+        self._quieto(espera, True)
         try:
             yield
         finally:
-            if self._limite is not None:
-                self._limite += self._reloj() - empieza
+            self._quieto(espera, False)
 
     def dormir(self, segundos: float) -> None:
         """Como time.sleep, pero se despierta si la cancelan."""
@@ -162,7 +217,7 @@ def abrir(agente: str) -> Iterator[Testigo]:
                 del _activas[agente]
 
 
-def cancelar(agente: str, motivo: str = "la has parado tú") -> bool:
+def cancelar(agente: str, motivo: str = "lo has parado tú") -> bool:
     """Para la ejecución en marcha de ese agente. False si no hay ninguna."""
     testigo = de_agente(agente)
     if testigo is None:

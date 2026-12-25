@@ -28,6 +28,9 @@ Mientras entrena FrankyCoach, la voz se pausa igual que el resto y no transcribe
 
 Con Gemini o FreeLLMAPI elegidos, lo que digas sale como texto, igual que si lo escribes. El audio no sale del PC.
 
+**Con qué voz habla** (25-dic-2026): se elige en Ajustes, Voz, escuchándolas. Vale para la ventana, el móvil, la terminal y con la
+ventana cerrada (apartado 11).
+
 En la web también: micrófono para dictar y botón para escuchar cada respuesta. Se activan en Ajustes, Voz («Leer siempre»
 las lee solas). En un navegador que ya se había usado antes hay que activarlos a mano la primera vez.
 
@@ -44,7 +47,7 @@ las lee solas). En un navegador que ya se había usado antes hay que activarlos 
 | Pieza | Qué se usa | Por qué |
 |---|---|---|
 | Escuchar | faster-whisper `small`, int8, 6 hilos | Ya venía con OpenJarvis. ~1,7 s por frase |
-| Hablar | Piper, voz `es_ES-davefx-medium` (CC0) | ~0,2 s por frase, 63 MB. Kokoro, el de OpenJarvis, pedía 51 paquetes y cambiar 3 instalados |
+| Hablar | Piper, voz `es_ES-davefx-medium` (CC0), con el timbre de JARVIS (apartado 11) | ~0,2 s por frase, 63 MB. Kokoro, el de OpenJarvis, pedía 51 paquetes y cambiar 3 instalados |
 | Saber cuándo hablas | Silero VAD | Viene con faster-whisper |
 | Activación | La propia transcripción | Ver abajo |
 
@@ -212,3 +215,36 @@ Ese día se repitió también `scripts/prueba_voz_web.py`, con la ventana nueva:
 de la voz de la prueba: Piper dice «¿y si le sumas seis?» tan pegado que se oye «sumas es», 10 veces de 10 y también sin la pista
 «Jarvis». Con la voz de Windows la frase se oye bien, y con el texto correcto el modelo acierta 8 de 8. Ahora la frase es «¿y si le
 sumas diez?».
+
+## 11. La voz de JARVIS (25-dic-2026)
+
+Es una voz propia: la de Piper que ya tenía, más grave y tranquila y con un ligero efecto de sistema. No descarga nada, no usa la gráfica
+y no copia la de ningún actor. Hay cuatro, en Ajustes, Voz, con un botón para escuchar cada una:
+
+| Voz | Cómo es | Tono |
+|---|---|---|
+| **JARVIS** (la que viene puesta) | Grave y tranquila, con un ligero efecto de sistema | 2 semitonos más grave |
+| Serena | Un poco más grave y pausada, sin efectos | 1,5 |
+| Núcleo | La más grave, con el efecto más marcado | 2,8 |
+| Natural | La de antes, sin cambios | igual |
+
+**Cómo se hace** (`timbre.py`). Piper dice la frase algo más deprisa y se reproduce más lenta, como un disco: baja el tono y el ritmo
+vuelve a su sitio. Después se iguala el volumen, se refuerzan los graves y la claridad, y se añaden reflejos muy cortos y un poco de sala,
+solo de los medios para arriba para que los graves queden limpios. Los números de cada voz están en `TIMBRES`. La elegida se guarda en
+`~/.openjarvis/voz.json`, y por la API vale el nombre de cualquiera como `voice_id`.
+
+| Medido con 8 frases (98 palabras) | Natural | JARVIS | Serena | Núcleo |
+|---|---|---|---|---|
+| Palabras que Whisper entiende mal | 0 | 0 | 2 | 2 |
+| Lo que tardan en decirse | 31,6 s | 36,1 s | 36,5 s | 36,7 s |
+| Tiempo de más por frase | – | 0,02–0,05 s | igual | igual |
+| Satura | no | no | no | no |
+
+**Lo que no se ha hecho: clonar la voz del doblaje de Iron Man.** Es la voz de un actor que no ha dado permiso. Con una voz que sí lo
+tenga (la tuya, o la de alguien que acepte) se podría mirar: haría falta otro motor, descargarlo, y que se turnara con el modelo en la
+gráfica, donde no caben los dos.
+
+Una conversación entera con ella, por el camino de la ventana cerrada (`scripts/prueba_voz.py --aparte`): 7 de 7. Leer algo de casi 5.000
+letras tarda 11 s en prepararse y no pasa de 400 MB, porque cada frase se trata por separado.
+
+Quien ha hecho estas voces no las ha podido escuchar, solo medir: elige de oído.

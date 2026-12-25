@@ -77,7 +77,7 @@ def main(url: str) -> int:
 
     def hablar(texto: str) -> float:
         """Encola la frase y devuelve el momento en que acaba de oírse."""
-        audio, hz = servidor.sintetizar(texto)
+        audio, hz = servidor.sintetizar(texto, "natural")  # el usuario no habla con la voz de JARVIS
         n = int(len(audio) * voz.HZ / hz)
         audio = np.interp(np.arange(n) * hz / voz.HZ, np.arange(len(audio)), audio).astype(np.int16)
         for b in np.pad(audio, (0, -len(audio) % voz.BLOQUE)).reshape(-1, voz.BLOQUE):

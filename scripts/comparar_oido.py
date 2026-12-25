@@ -63,7 +63,7 @@ def segmentos(parte: int, partes: int) -> list[tuple[bool, str, np.ndarray]]:
         subprocess.run(["powershell", "-NoProfile", "-Command", WINDOWS], env={**os.environ, "CARPETA": c}, check=False,
                        capture_output=True)
         for n, (con, f) in enumerate(dichas):
-            fuentes = [io.BytesIO(piper_.synthesize(f).audio), *map(str, Path(c).glob(f"{n}.wav"))]
+            fuentes = [io.BytesIO(piper_.synthesize(f, voice_id="natural").audio), *map(str, Path(c).glob(f"{n}.wav"))]
             for quien, fuente in zip(("Piper", "Windows"), fuentes, strict=False):
                 x = decode_audio(fuente)
                 audios += [(con, f"{quien}: {f}", x), (con, f"{quien}, muy bajo: {f}", x * 0.08 / np.abs(x).max())]

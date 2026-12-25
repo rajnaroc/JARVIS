@@ -24,6 +24,7 @@ ddgs==9.16.1
 dill==0.4.0
 distlib==0.4.4
 distro==1.9.0
+et-xmlfile==2.0.0
 execnet==2.1.2
 fastapi==0.136.3
 faster-whisper==1.2.1
@@ -53,6 +54,7 @@ numpy==2.2.6
 nvidia-ml-py==13.615.71
 onnxruntime==1.23.2
 openai==2.54.0
+openpyxl==3.1.5
 packaging==26.3
 pandas==3.0.0
 pathvalidate==3.3.1
@@ -81,6 +83,7 @@ pytest-cov==7.1.0
 pytest-xdist==3.8.0
 python-dateutil==2.9.0.post0
 python-discovery==1.9.5
+python-docx==1.2.0
 python-multipart==0.0.32
 python-telegram-bot==22.8
 pyyaml==6.0.3

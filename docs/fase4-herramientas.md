@@ -23,8 +23,10 @@ Una herramienta que no esté en las tablas siempre pide confirmación.
 | PowerShell | Confirmación para **cada** orden. Las destructivas (formatear, borrar raíces o carpetas del sistema, desactivar el antivirus…) se deniegan sin preguntar |
 | Abrir aplicaciones | Libre las de `apps_libres`; el resto, confirmación |
 | Cerrar aplicaciones | Confirmación. Protegidos: Windows, Python, Bun, Ollama y terminales (el entreno de FrankyCoach) |
-| Buscar o leer en Internet | Libre. Pide confirmación si envía datos, o si en esa tarea ya se ha leído algo privado |
+| Buscar o leer en Internet | Libre. Pide confirmación si envía datos, o si en esa conversación ya se ha leído algo privado |
 | Correo y calendario de Google (24-dic-2026) | Libre: Google solo ha dado permiso para leer |
+| Documentos, WhatsApp, GitHub y Notion conectados (25-dic-2026) | Libre: tú eliges qué se conecta. Cuenta como leer algo privado |
+| El tiempo y las noticias (25-dic-2026) | Libre. Al servicio del tiempo solo llega el nombre de un sitio |
 | Mirar la pantalla (24-dic-2026) | Confirmación cada vez |
 | Poner un recordatorio (24-dic-2026) | Libre. Pide confirmación si antes ha leído algo privado o una web |
 | Música y volumen (24-dic-2026) | Libre |
@@ -52,7 +54,8 @@ jarvisx auditoria 20
 `buscar_archivos`, `mover_archivo` (nunca sobrescribe), `listar_aplicaciones`, `abrir_aplicacion`,
 `cerrar_aplicacion` (como pulsar la X) y `powershell` (tiempo límite, mata los procesos hijos y no recibe las
 claves del entorno). Añadidas después: tareas y recordatorios ([fase 7](fase7-automatizacion.md)), Google
-([google.md](google.md)), `ver_pantalla` ([imagenes.md](imagenes.md)), `musica` y `volumen`. De OpenJarvis se usan: `file_read`, `pdf_extract`, `file_write`, `apply_patch`, `git_*`,
+([google.md](google.md)), `ver_pantalla` ([imagenes.md](imagenes.md)), `musica` y `volumen`; y `buscar_en_lo_mio`, `ver_noticias` y
+`ver_tiempo` ([conexiones.md](conexiones.md)). De OpenJarvis se usan: `file_read`, `pdf_extract`, `file_write`, `apply_patch`, `git_*`,
 `web_search`, `http_request`, `calculator` y `think`.
 
 No hay herramienta para borrar archivos: solo mediante una orden de PowerShell aprobada.

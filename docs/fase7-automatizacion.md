@@ -2,6 +2,10 @@
 
 Hecha el 13-dic-2026. JARVIS hace tareas solo, a una hora o cada cierto tiempo, y se puede parar en cualquier momento.
 
+**Desde el 25-dic-2026 las tareas son [agentes](agentes.md)**, con más herramientas, su propia página y otros límites. El planificador,
+los reintentos y la cancelación de aquí abajo siguen siendo los suyos. Las que ya tenías funcionan como cuenta este documento hasta que
+las cambies y las guardes.
+
 ## 1. Cómo se usa
 
 - **Desde el chat o la voz**: «cada mañana a las 8 mira si queda disco». Pide permiso enseñando el nombre, la hora y lo que
@@ -48,7 +52,7 @@ Rutas nuevas: `GET /v1/jarvis/tareas` y `POST /v1/jarvis/tareas/{agente}/cancela
 - Aprobar una tarea no aprueba lo que haga: si a su hora quiere escribir o ejecutar algo, vuelve a pedir permiso y, si
   nadie contesta en 180 s, no lo hace.
 - Una ejecución cancelada no puede usar más herramientas, aunque el agente siguiera.
-- Las tareas van de una en una: solo hay una gráfica.
+- Las que usan el modelo del PC van de una en una: solo hay una gráfica.
 
 ## 5. Pruebas
 

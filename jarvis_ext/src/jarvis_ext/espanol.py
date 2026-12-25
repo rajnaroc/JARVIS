@@ -6,7 +6,6 @@ con ellas se midió que las usa bien (docs/fase4-herramientas.md, §5).
 
 from __future__ import annotations
 
-import dataclasses
 import functools
 from typing import Any
 
@@ -73,18 +72,6 @@ HERRAMIENTAS = {
     "browser": "Maneja un navegador web: abrir páginas, pulsar, escribir y capturar.",
 }
 
-FUENTES = {
-    "weather": "El tiempo",
-    "news_rss": "Noticias (RSS)",
-    "github_notifications": "Avisos de GitHub",
-}
-
-PISTAS_OAUTH = {
-    "google": "Crea un OAuth 2.0 Client ID de tipo «Desktop app».",
-    "strava": "Crea una aplicación de API con «localhost» como dominio de «callback».",
-    "spotify": "Crea una aplicación y añade esta «redirect URI»: http://127.0.0.1:8888/callback",
-}
-
 _CANAL = " messaging channel"
 
 
@@ -107,26 +94,12 @@ def traducir_plantilla(t: dict[str, Any]) -> dict[str, Any]:
     return nueva
 
 
-def _traducir_fuentes() -> None:
-    from openjarvis.connectors import oauth
-    from openjarvis.core.registry import ConnectorRegistry
-
-    for clave, nombre in FUENTES.items():
-        if ConnectorRegistry.contains(clave):
-            ConnectorRegistry.get(clave).display_name = nombre
-    for clave, pista in PISTAS_OAUTH.items():
-        if clave in oauth.OAUTH_PROVIDERS:
-            oauth.OAUTH_PROVIDERS[clave] = dataclasses.replace(oauth.OAUTH_PROVIDERS[clave], setup_hint=pista)
-
-
 def instalar() -> None:
-    import openjarvis.connectors  # noqa: F401  (registra las fuentes)
     from openjarvis.agents.manager import AgentManager
     from openjarvis.server import agent_manager_routes as rutas
 
     if getattr(rutas.build_tools_list, "_jarvis", False):
         return
-    _traducir_fuentes()
     herramientas, plantillas = rutas.build_tools_list, AgentManager.list_templates
 
     @functools.wraps(herramientas)

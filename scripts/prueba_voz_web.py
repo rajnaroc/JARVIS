@@ -35,7 +35,7 @@ navigator.mediaDevices.getUserMedia = async () => {
   return __mic.stream;
 };
 window.__decir = async (texto) => {
-  const r = await fetch('/v1/speech/synthesize', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({text: texto})});
+  const r = await fetch('/v1/speech/synthesize', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({text: texto, voice_id: 'natural'})});
   const n = __ctx.createBufferSource(); n.buffer = await __ctx.decodeAudioData(await r.arrayBuffer());
   n.connect(__mic); n.start(); await new Promise((r) => { n.onended = r; });
 };

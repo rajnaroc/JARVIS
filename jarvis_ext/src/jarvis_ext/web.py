@@ -22,7 +22,10 @@
     POST   /v1/jarvis/imagenes/pantalla   adjunta lo que hay en la pantalla; solo desde este PC
     GET, DELETE /v1/jarvis/imagenes/{id}
            /v1/jarvis/programar       hacer webs y programas (ver programar/rutas.py)
+           /v1/jarvis/agentes         los que trabajan solos (ver agentes/rutas.py)
+           /v1/jarvis/conexiones      lo que JARVIS puede consultar tuyo (ver conexiones/rutas.py)
     WS     /v1/jarvis/voz             escucha continua de la ventana (ver voz_web.py)
+           /v1/jarvis/voz/timbre      con qué voz habla JARVIS
     POST   /v1/jarvis/vincular        cambia un código por una sesión
 """
 
@@ -39,6 +42,8 @@ import psutil
 from fastapi import Request
 
 from jarvis_ext import avisos, freellmapi, imagenes_web, nube, ordenes, pensar, push, recordatorios, remoto, seleccion, voz_web
+from jarvis_ext.agentes import rutas as rutas_agentes
+from jarvis_ext.conexiones import rutas as rutas_conexiones
 from jarvis_ext.config import FreeLLMAPIConfig, ImagenesConfig, NubeConfig, ProgramarConfig, VozConfig
 from jarvis_ext.herramientas.sistema import leer_gpu
 from jarvis_ext.pausa import Guardia
@@ -194,6 +199,8 @@ def crear_router(guardia: Guardia, dispositivos: Any, nube_cfg: NubeConfig | Non
     seleccion.anadir_rutas(router)
     imagenes_web.anadir_rutas(router, imagenes_cfg or ImagenesConfig())
     rutas.montar(router, programar_cfg or ProgramarConfig(), libre_cfg, guardia)
+    rutas_agentes.anadir_rutas(router)
+    rutas_conexiones.anadir_rutas(router)
     voz_web.anadir_rutas(router, voz_cfg or VozConfig(), guardia)
     remoto.anadir_rutas(router, dispositivos, avisos.en_segundo_plano)
     moviles = push.Avisos(get_config_dir() / "push.db", lambda: {d.id for d in dispositivos.lista()})
@@ -217,6 +224,7 @@ def instalar(guardia: Guardia, dispositivos: Any = None, nombres: Any = None,
         app = original(*args, **kwargs)
         antes = len(app.router.routes)
         app.include_router(crear_router(guardia, dispositivos, nube_cfg, voz_cfg, libre_cfg, imagenes_cfg, programar_cfg))
+        app.include_router(rutas_conexiones.cerradas())
         # La web captura todo lo que no conoce («/{full_path:path}»): las nuestras van delante.
         rutas = app.router.routes
         rutas[:] = rutas[antes:] + rutas[:antes]
